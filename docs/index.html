@@ -92,7 +92,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 <section class="band" id="kommande">
  <div class="wrap">
   <h2>Kommande matcher</h2>
-  <p class="lead" id="fxl">Klicka på en match för att analysera den. Oddsen är snittodds från football-data.co.uk.</p>
+  <p class="lead" id="fxl">Klicka på en match för att analysera den. Tiderna är svensk tid och oddsen är snittodds från football-data.co.uk.</p>
   <div class="fx" id="fx"></div>
  </div>
 </section>
@@ -238,6 +238,7 @@ const pc=x=>x==null||isNaN(x)?'–':Math.round(x*100)+' %';
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const TODAY=ymd(new Date());
+const se=t=>{const m=/^(\d{1,2}):(\d{2})/.exec(t||'');return m?pad((+m[1]+1)%24)+':'+m[2]:''};
 const pDate=s=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(s||'');if(!m)return '';let y=+m[3];if(y<100)y+=2000;return y+'-'+pad(+m[2])+'-'+pad(+m[1])};
 const nice=s=>{if(!s)return '';const[y,m,d]=s.split('-').map(Number);const dt=new Date(y,m-1,d);return WD[dt.getDay()]+' '+d+' '+MO[m-1]};
 
@@ -359,7 +360,7 @@ function renderCtl(){
 function renderTop(){
  const fx=curFx();R=model(S.lg,S.h,S.a,+S.n,S.b,fx?.ref);P=probs(R);
  $('#mt').textContent=S.h+' mot '+S.a;
- $('#msub').textContent=DB.lg[S.lg].name+(fx?' · '+nice(fx.d)+' '+fx.t+(fx.ref?' · domare '+fx.ref:''):'')+' · '+R.nh+' hemmamatcher mot '+R.na+' bortamatcher';
+ $('#msub').textContent=DB.lg[S.lg].name+(fx?' · '+nice(fx.d)+' '+se(fx.t)+(fx.ref?' · domare '+fx.ref:''):'')+' · '+R.nh+' hemmamatcher mot '+R.na+' bortamatcher';
  const w=x=>Math.max(x*100,0).toFixed(1)+'%';
  $('#board').innerHTML='<div class="tm"><b>'+esc(S.h)+'</b><span class="xg">'+f1(R.lh,2)+'</span><small>förväntade mål</small></div>'+
   '<div class="mid"><div class="strip"><span class="s1" style="width:'+w(P.p1)+'">1 '+pc(P.p1)+'</span><span class="sx" style="width:'+w(P.px)+'">X '+pc(P.px)+'</span><span class="s2" style="width:'+w(P.p2)+'">2 '+pc(P.p2)+'</span></div>'+
@@ -373,9 +374,9 @@ function renderTop(){
 }
 function renderFx(){
  const up=DB.fx.filter(f=>f.d>=TODAY).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1).slice(0,60);
- $('#fxl').textContent=up.length?'Klicka på en match för att analysera den. Oddsen är snittodds från football-data.co.uk.':'Inga kommande matcher inlästa. Ladda ner filen med kommande matcher längre ner och dra in den.';
+ $('#fxl').textContent=up.length?'Klicka på en match för att analysera den. Tiderna är svensk tid och oddsen är snittodds från football-data.co.uk.':'Inga kommande matcher inlästa. Ladda ner filen med kommande matcher längre ner och dra in den.';
  $('#fx').innerHTML=up.map((f,i)=>{const ok=DB.lg[f.div];const on=f.div===S.lg&&f.h===S.h&&f.a===S.a;
-  return'<button data-i="'+i+'" class="'+(on?'on':'')+'"><small>'+esc((LN[f.div]||f.div)+' · '+nice(f.d)+' '+f.t)+'</small><b>'+esc(f.h+' – '+f.a)+'</b><small>'+(f.oh?esc(f1(f.oh,2)+' / '+f1(f.od,2)+' / '+f1(f.oa,2)):'')+(ok?'':' · ladda in ligan för analys')+'</small></button>'}).join('');
+  return'<button data-i="'+i+'" class="'+(on?'on':'')+'"><small>'+esc((LN[f.div]||f.div)+' · '+nice(f.d)+' '+se(f.t))+'</small><b>'+esc(f.h+' – '+f.a)+'</b><small>'+(f.oh?esc(f1(f.oh,2)+' / '+f1(f.od,2)+' / '+f1(f.oa,2)):'')+(ok?'':' · ladda in ligan för analys')+'</small></button>'}).join('');
  $('#fx').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=up[+b.dataset.i];if(!DB.lg[f.div]){say('Ladda in '+(LN[f.div]||f.div)+' först för att analysera matchen.');location.hash='data';return}
   S.lg=f.div;S.h=f.h;S.a=f.a;const T=teams(f.div);if(!T.includes(f.h)||!T.includes(f.a))say('Obs: '+(T.includes(f.h)?f.a:f.h)+' saknar matcher i inläst data.');persist();render();document.getElementById('top').scrollIntoView({behavior:'smooth'})};
 }
