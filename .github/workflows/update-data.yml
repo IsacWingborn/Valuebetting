@@ -10,6 +10,10 @@ on:
         description: "Max antal Highlightly-anrop (tomt = 7000)"
         required: false
         default: ""
+      leagues:
+        description: "Bara dessa ligor, t.ex. E0,SP1,I1,D1,F1 (tomt = alla)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -41,8 +45,10 @@ jobs:
         env:
           HIGHLIGHTLY_KEY: ${{ secrets.HIGHLIGHTLY_KEY }}
           HIGHLIGHTLY_BUDGET: ${{ github.event.inputs.budget || '7000' }}
+          HIGHLIGHTLY_ONLY: ${{ github.event.inputs.leagues }}
         run: python scripts/fetch_players.py
       - name: Spara ändringar
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"

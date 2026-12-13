@@ -47,6 +47,12 @@ LEAGUES = {
     "DNK": ("Superliga", "Denmark"), "FIN": ("Veikkausliiga", "Finland"),
 }
 
+# Toppligorna hämtas först. HIGHLIGHTLY_ONLY="E0,SP1" begränsar en körning till vissa ligor.
+TOP = ["E0", "SP1", "I1", "D1", "F1"]
+ONLY = [c.strip() for c in os.environ.get("HIGHLIGHTLY_ONLY", "").split(",") if c.strip()]
+if ONLY:
+    LEAGUES = {c: v for c, v in LEAGUES.items() if c in ONLY}
+
 # Pro-planen: 7 500 anrop per dygn och 12 per sekund. Lämna marginal.
 BUDGET = int(os.environ.get("HIGHLIGHTLY_BUDGET", "7000"))
 PAUSE = 0.15  # sekunder mellan anrop
@@ -64,6 +70,7 @@ FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs"
 calls = 0
 limit = BUDGET
 QUOTA = {}
+MIN_LEFT = 0  # nattkörningen lämnar kvar så här många anrop enligt API:ts egen räknare
 
 
 class OutOfBudget(Exception):
@@ -73,6 +80,9 @@ class OutOfBudget(Exception):
 def api(path, **params):
     global calls
     if calls >= limit:
+        raise OutOfBudget()
+    left = QUOTA.get("x-ratelimit-requests-remaining")
+    if left is not None and left.isdigit() and int(left) < MIN_LEFT:
         raise OutOfBudget()
     q = {k: v for k, v in params.items() if v is not None}
     url = BASE + PREFIX + path + ("?" + urllib.parse.urlencode(q) if q else "")
@@ -400,6 +410,8 @@ def main():
     calls = used_today(state, today)
     reserve = 3 * len(todays_fixtures(today)) + len(LEAGUES) + 50
     limit = max(0, BUDGET - reserve)
+    global MIN_LEFT
+    MIN_LEFT = reserve
     log = [f"Reserverar {reserve} anrop för dagens startelvor och odds."]
     raws, odds = {}, {}
 
@@ -444,6 +456,8 @@ def main():
         soon = (today + dt.timedelta(days=2)).isoformat()
         tasks = []
         for code, L in state["leagues"].items():
+            if code not in LEAGUES:
+                continue
             old = {r[0] for r in raws[code] if len(r) < len(RAW_COLS)}
             done, odone = set(L["done"]) - old, set(L.get("odds_done", []))
             for mid, e in L["seen"].items():
@@ -457,6 +471,7 @@ def main():
         # Högst prioritet först, inom samma prioritet nyast först (kommande matcher: närmast först).
         tasks.sort(key=lambda t: t[1], reverse=True)  # nyast först ...
         tasks.sort(key=lambda t: (t[0], t[1] if t[0] == 1 else ""))  # ... men kommande matcher närmast först
+        tasks.sort(key=lambda t: t[3] not in TOP)  # toppligorna helt klara före övriga
         log.append(f"Uppgifter: {len(tasks)} ({sum(1 for t in tasks if t[2] == 'box')} box score, {sum(1 for t in tasks if t[2] == 'odds')} odds)")
         for pri, d, kind, code, mid in tasks:
             L = state["leagues"][code]
