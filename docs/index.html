@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Valuebetting-analys</title>
-<meta name="claude:search" content="Ett analysverktyg för fotbollsmatcher och valuebetting. Välj liga och lag eller en kommande match och se snitt för mål, xG, hörnor, kort och skott, en Poisson-modell med sannolikheter för 1X2, över/under, båda gör mål, hörnor och kort, samt värde mot dina odds och Svenska Spels streck. Matchstatistik från football-data.co.uk laddas in som CSV. Ser ut som en tv-grafik på en gräsplan med gula kort-accenter.">
+<meta name="claude:search" content="Ett analysverktyg för fotbollsmatcher och valuebetting. Välj liga och lag eller en kommande match och se snitt för mål, xG, hörnor, kort och skott, en Poisson-modell med sannolikheter för 1X2, över/under, båda gör mål, hörnor och kort, samt värde mot dina odds och Svenska Spels streck. Spelarstatistik visar chans för målskytt, skott på mål och kort per spelare. Matchstatistik från football-data.co.uk laddas in som CSV. Ser ut som en tv-grafik på en gräsplan med gula kort-accenter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -133,6 +133,21 @@ th{font-weight:600;color:var(--mut);font-size:14px}
     <button class="ghost" id="clr">Rensa odds och streck för matchen</button>
    </div>
   </div>
+ </div>
+</section>
+
+<style>
+.pl{display:grid;gap:28px}
+.pl h3{font-size:26px;margin-bottom:6px}
+.pl td.p{font-weight:600}
+.pl .hot{background:var(--card);color:var(--cardink);font-weight:700;border-radius:6px;padding:1px 7px}
+.more{margin-top:8px}
+</style>
+<section class="band" id="spelare">
+ <div class="wrap">
+  <h2>Spelare</h2>
+  <p class="lead" id="pll">Chans att göra mål, skjuta på mål och få kort för varje spelare, räknat från säsongens matcher och den här matchens förväntade mål. Gäller om spelaren spelar sina vanliga minuter.</p>
+  <div class="pl" id="pl"></div>
  </div>
 </section>
 
@@ -416,10 +431,42 @@ function renderData(){
  $('#upd').textContent=META?'Senast hämtat '+new Date(META.updated).toLocaleString('sv-SE',{dateStyle:'medium',timeStyle:'short'})+'.':'';
  $('#st').innerHTML='<thead><tr><th>Liga</th><th>Matcher</th><th>Senaste</th><th>Källa</th></tr></thead><tbody>'+Object.entries(DB.lg).map(([c,v])=>'<tr><td>'+esc(v.name)+'</td><td>'+v.m.length+'</td><td>'+esc(nice(v.m.map(m=>m.d).sort().pop()))+'</td><td>'+esc(v.src)+'</td></tr>').join('')+'<tr><td>Kommande matcher</td><td>'+DB.fx.length+'</td><td>'+esc(nice(DB.fx.map(f=>f.d).sort().pop()))+'</td><td></td></tr></tbody>';
 }
+const PL={},PLI={st:null};
+const ALIAS={man:'manchester',utd:'united',"nott'm":'nottingham',nottm:'nottingham',wolves:'wolverhampton',spurs:'tottenham',weds:'wednesday',qpr:'queens park rangers',brom:'bromwich',mk:'milton keynes',afc:'',fc:'',cf:'',sc:'',the:'',and:'',hotspur:'',albion:'',town:'',city:'',rovers:'',county:'',athletic:''};
+const toks=n=>String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,' ').replace(/[^a-z0-9' ]/g,' ').split(/\s+/).flatMap(t=>(ALIAS[t]??t).split(' ')).filter(Boolean);
+function matchTeam(name,cands){const a=new Set(toks(name));let best=null,bs=0;for(const c of cands){const b=new Set(toks(c));const i=[...a].filter(x=>b.has(x)).length;const sc=i/Math.max(1,Math.min(a.size,b.size));if(sc>bs){bs=sc;best=c}}return bs>=0.5?best:null}
+async function loadPl(code){
+ if(PL[code]!==undefined)return PL[code];
+ PL[code]=null;
+ try{if(!PLI.st)PLI.st=await fetch('data/players/index.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{leagues:{}});
+  if(PLI.st.leagues?.[code]){const j=await fetch('data/players/'+encodeURIComponent(code)+'.json',{cache:'no-cache'}).then(r=>r.json());
+   PL[code]={teams:j.teams,rows:j.players.map(r=>Object.fromEntries(j.cols.map((k,i)=>[k,r[i]])))}}}catch(e){}
+ return PL[code];
+}
+const POS={G:'MV',D:'B',M:'MF',F:'A'};
+async function renderPl(){
+ const box=$('#pl'),code=S.lg;const d=await loadPl(code);
+ if(code!==S.lg)return;
+ if(!d||!d.rows.length){const st=PLI.st?.leagues?.[code];box.innerHTML='<p class="note">'+(st?'Spelarstatistiken samlas in. '+st.done+' matcher klara, '+st.left+' kvar.':'Ingen spelarstatistik för '+esc(DB.lg[code]?.name||code)+' än. Den samlas in varje natt för ligorna i scripts/fetch_players.py när Highlightly-nyckeln är inlagd.')+'</p>';return}
+ const names=Object.keys(d.teams);
+ const side=(team,lam)=>{const tn=matchTeam(team,names);if(!tn)return'<div><h3>'+esc(team)+'</h3><p class="note">Hittade inte laget i spelardatan.</p></div>';
+  const T=d.teams[tn];const tg=T.n?T.g/T.n:null;const adj=tg?Math.min(1.6,Math.max(0.6,lam/tg)):1;
+  const lastT=d.rows.filter(r=>r.team===tn).map(r=>r.last).sort().pop()||'';
+  const cut=(()=>{const[y,m,dd]=lastT.split('-').map(Number);if(!y)return'';const x=new Date(y,m-1,dd-35);return ymd(x)})();
+  const rows=d.rows.filter(r=>r.team===tn&&r.pos!=='G'&&r.apps>0&&r.min>=45&&r.last>=cut).map(r=>{
+   const cw=T.g+0.3*T.sot;const share=cw?Math.min(0.6,(r.g+0.3*r.sot)/cw*(T.n/r.apps)):0;
+   const pg=1-Math.exp(-lam*share);const xs=r.sot/r.apps*adj;const xk=r.yc/r.apps*(R.rf||1);
+   return{...r,pg,s1:1-Math.exp(-xs),s2:1-Math.exp(-xs)*(1+xs),pk:1-Math.exp(-xk),mpa:r.min/r.apps}}).sort((a,b)=>b.pg-a.pg);
+  const id='pl-'+(team===S.h?'h':'a');
+  const tr=(r,i)=>'<tr'+(i>=10?' data-x hidden':'')+'><td class="p">'+esc(r.name)+'</td><td>'+(POS[r.pos]||'')+'</td><td>'+r.apps+' ('+r.starts+')</td><td>'+Math.round(r.mpa)+'</td><td>'+r.g+'</td><td>'+(r.pg>=0.3?'<span class="hot">'+pc(r.pg)+'</span>':pc(r.pg))+'</td><td>'+(r.pg>0.005?f1(1/r.pg,2):'–')+'</td><td>'+f1(r.sot/r.apps,2)+'</td><td>'+pc(r.s1)+'</td><td>'+pc(r.s2)+'</td><td>'+r.yc+(r.rc?' + '+r.rc+' röda':'')+'</td><td>'+pc(r.pk)+'</td></tr>';
+  return'<div><h3>'+esc(team)+'</h3><p class="note">'+T.n+' matcher i spelardatan · lagets förväntade mål '+f1(lam,2)+'</p><div class="scroll"><table id="'+id+'"><thead><tr><th>Spelare</th><th>Pos</th><th>Matcher (start)</th><th>Min/match</th><th>Mål</th><th>Målchans</th><th>Rättvist odds</th><th>Skott på mål/match</th><th>1+ på mål</th><th>2+ på mål</th><th>Gula</th><th>Kortchans</th></tr></thead><tbody>'+rows.map(tr).join('')+'</tbody></table></div>'+(rows.length>10?'<button class="ghost more" data-t="'+id+'">Visa alla '+rows.length+' spelare</button>':'')+'</div>'};
+ box.innerHTML=side(S.h,R.lh)+side(S.a,R.la)+'<p class="note">Senast uppdaterad '+esc(PLI.st?.updated?new Date(PLI.st.updated).toLocaleDateString('sv-SE'):'')+'. Målvakter och spelare som inte spelat de senaste fem veckorna visas inte. Kortchansen är justerad för domaren.</p>';
+ box.onclick=e=>{const b=e.target.closest('button[data-t]');if(!b)return;document.querySelectorAll('#'+b.dataset.t+' tr[data-x]').forEach(t=>t.hidden=false);b.remove()};
+}
 function persist(){ST.set('vb.sel',S)}
 function render(){
  if(!Object.keys(DB.lg).length){$('#mt').textContent='Ingen data än';$('#msub').textContent='Datan hämtas automatiskt varje natt. Du kan också dra in filer längre ner.';renderData();return}
- if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderForm();renderTab();renderData()}
+ if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderPl();renderForm();renderTab();renderData()}
 
 $('#lg').onchange=e=>{S.lg=e.target.value;S.h='';S.a='';persist();render()};
 $('#th').onchange=e=>{S.h=e.target.value;persist();render()};

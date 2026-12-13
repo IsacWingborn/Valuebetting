@@ -23,6 +23,11 @@ jobs:
           python-version: "3.12"
       - name: Hämta data från football-data.co.uk
         run: python scripts/fetch_data.py
+      - name: Hämta spelarstatistik från Highlightly (en gång per dygn)
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '23 3 * * *'
+        env:
+          HIGHLIGHTLY_KEY: ${{ secrets.HIGHLIGHTLY_KEY }}
+        run: python scripts/fetch_players.py
       - name: Spara ändringar
         run: |
           git config user.name "github-actions[bot]"
