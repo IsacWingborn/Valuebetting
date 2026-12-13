@@ -336,6 +336,7 @@ dialog h3{font-size:26px}
 button.pp{background:none;border:0;padding:2px 4px;font:inherit;color:inherit;text-decoration:underline dotted;cursor:pointer}
 button.pp.hot{color:var(--acc);font-weight:700}
 small.flag{display:block;color:#b5452f;font-size:12px}
+.chk{display:flex;gap:10px;align-items:flex-start;margin:10px 0;font-size:15px}.chk input{min-height:auto;width:20px;height:20px;margin-top:2px;accent-color:var(--acc)}
 .shot{display:block;margin:6px 0 10px}.shot span{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:8px;border:1px dashed var(--line);background:var(--soft);font-weight:600;cursor:pointer}
 .fms{display:flex;gap:4px}.fm{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;font-size:14px;font-weight:700;color:#fff}.fm-V{background:#0a8a63}.fm-O{background:#8a93ad}.fm-F{background:#c2334d}
 .sum small.note{display:block}
@@ -365,13 +366,17 @@ small.flag{display:block;color:#b5452f;font-size:12px}
 <section class="band" id="topp" data-view="topp" style="background:var(--soft)">
  <div class="wrap">
   <h2>Topplista</h2>
-  <p class="lead">Jämför dig med kompisarna. Bara de som själva går med syns här, och listan visar sammanställningar, aldrig enskilda spel.</p>
+  <p class="lead">Jämför dig med kompisarna. Bara de som själva går med syns här. Topplistan visar sammanställningar. Enskilda spel syns bara för den som själv valt att dela dem.</p>
   <div class="box" id="lb-me"></div>
   <div class="skc">
    <label>Sortera på<select id="lb-k"><option value="profit">Resultat (kr)</option><option value="roi">Återbäring (%)</option><option value="clv">Slog stängningsoddset (%)</option><option value="hit">Träffprocent</option></select></label>
    <label>Period<select id="lb-p"><option value="all">Hela tiden</option><option value="this">Den här månaden</option><option value="last">Förra månaden</option></select></label>
   </div>
   <div class="scroll"><table class="stack" id="lb-t"></table></div>
+  <h2 style="margin-top:32px">Kompisarnas spel</h2>
+  <p class="lead">Spel från dem som valt att dela. Slå på delning i rutan ovan för att dina spel ska synas här.</p>
+  <div class="flt" id="feed-f" style="margin-bottom:12px"><button data-f="open" aria-pressed="true">Öppna</button><button data-f="done" aria-pressed="false">Avgjorda senaste 30 dagarna</button></div>
+  <div id="feed"></div>
   <p class="note">Återbäring och träffprocent rankas bara för den som har minst fem avgjorda spel under perioden. Siffrorna räknas från varje persons egen spellogg.</p>
  </div>
 </section>
@@ -1221,6 +1226,7 @@ async function loadBets(){
   if(b.score==null)p.score=m.hg+'–'+m.ag;
   if(Object.keys(p).length){Object.assign(b,p);try{await store.upd(b.id,p)}catch(e){}}}
  renderBets();
+ feedSyncAll().then(()=>{if(!$('#topp').hidden)feedLoad()});
 }
 function renderProps(){
  const P=BETS.filter(b=>b.mk==='P'&&(b.status==='won'||b.status==='lost')&&b.odds>1);
@@ -1271,14 +1277,14 @@ function betBind(){
  $('#bf').onsubmit=async e=>{if(e.submitter?.value!=='ok')return;e.preventDefault();const o=num($('#bf-o').value),s=num($('#bf-s').value);if(!s){$('#bf-s').focus();return}
   const b=Object.assign({mk:'CUST',div:'',h:'',a:''},PEND,{label:$('#bf-l').value.trim(),odds:o,stake:s,d:$('#bf-d').value||TODAY,note:$('#bf-n').value.trim(),payout:num($('#bf-p').value),status:'open',p:PEND?.p??null});
   ST.set('vb.stake',s);$('#bf-ok').disabled=true;
-  try{const r=await store.add(b);BETS.push(r);$('#bd').close();loadBets()}catch(x){$('#bf-info').textContent='Kunde inte spara: '+(x.code||x.message)}
+  try{const r=await store.add(b);BETS.push(r);$('#bd').close();feedPut(r);loadBets()}catch(x){$('#bf-info').textContent='Kunde inte spara: '+(x.code||x.message)}
   $('#bf-ok').disabled=false};
  $('#b-new').onclick=()=>openBet({mk:'CUST',d:TODAY});
  $('#bf-img').onchange=e=>{const f=e.target.files?.[0];if(f)readSlip(f);e.target.value=''};
  $('#b-shot').onclick=()=>{openBet({mk:'CUST',d:TODAY});$('#bf-img').click()};
  $('#b-flt').onclick=e=>{const b=e.target.closest('button');if(!b)return;BF=b.dataset.f;document.querySelectorAll('#b-flt button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderBets()};
- $('#b-tab').onchange=async e=>{const s=e.target.closest('select');if(!s)return;const b=BETS.find(x=>x.id===s.dataset.id);if(!b)return;b.status=s.value;b.auto=false;await store.upd(b.id,{status:b.status,auto:false});renderBets()};
- $('#b-tab').onclick=async e=>{const d=e.target.closest('button[data-del]');if(!d)return;if(d.dataset.arm!=='1'){d.dataset.arm='1';d.textContent='Ta bort?';setTimeout(()=>{d.dataset.arm='';d.textContent='×'},3000);return}await store.del(d.dataset.del);BETS=BETS.filter(x=>x.id!==d.dataset.del);renderBets()};
+ $('#b-tab').onchange=async e=>{const s=e.target.closest('select');if(!s)return;const b=BETS.find(x=>x.id===s.dataset.id);if(!b)return;b.status=s.value;b.auto=false;await store.upd(b.id,{status:b.status,auto:false});feedPut(b);renderBets()};
+ $('#b-tab').onclick=async e=>{const d=e.target.closest('button[data-del]');if(!d)return;if(d.dataset.arm!=='1'){d.dataset.arm='1';d.textContent='Ta bort?';setTimeout(()=>{d.dataset.arm='';d.textContent='×'},3000);return}await store.del(d.dataset.del);feedDel(d.dataset.del);BETS=BETS.filter(x=>x.id!==d.dataset.del);renderBets()};
  $('#b-exp').onclick=()=>{const h=['datum','spel','odds','insats','modellchans','status','resultat_kr','stangningsodds','anteckning'];const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const csv=[h.join(';')].concat(BETS.map(b=>[b.d,b.label,b.odds,b.stake,b.p!=null?Math.round(b.p*1000)/10:'',b.status,Math.round(profit(b)*100)/100,b.close,b.note].map(q).join(';'))).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='mina-spel.csv';a.click()};
@@ -1299,21 +1305,22 @@ let lbT=null;
 async function lbSync(){
  if(!USER||!FB||!LB.me)return;
  clearTimeout(lbT);lbT=setTimeout(async()=>{const{fs,db}=FB;const s=myStats();
-  try{await fs.setDoc(fs.doc(db,'leaderboard',USER.uid),{name:LB.me.name,all:s.all,months:s.months,updated:Date.now()});LB.me=Object.assign(LB.me,s);await lbLoad()}catch(e){$('#lb-me').insertAdjacentHTML('beforeend','<p class="note">Kunde inte uppdatera topplistan ('+esc(e.code||e.message)+').</p>')}},600);
+  try{await fs.setDoc(fs.doc(db,'leaderboard',USER.uid),{name:LB.me.name,share:!!LB.me.share,all:s.all,months:s.months,updated:Date.now()});LB.me=Object.assign(LB.me,s);await lbLoad()}catch(e){$('#lb-me').insertAdjacentHTML('beforeend','<p class="note">Kunde inte uppdatera topplistan ('+esc(e.code||e.message)+').</p>')}},600);
 }
 async function lbLoad(){
  if(!USER||!FB){LB.list=[];renderLb();return}
  const{fs,db}=FB;
  try{const q=await fs.getDocs(fs.collection(db,'leaderboard'));LB.list=q.docs.map(d=>Object.assign({uid:d.id},d.data()));
-  const mine=LB.list.find(x=>x.uid===USER.uid);LB.me=mine?{name:mine.name}:null}catch(e){LB.list=[];LB.err=e.code||e.message}
+  const mine=LB.list.find(x=>x.uid===USER.uid);LB.me=mine?{name:mine.name,share:!!mine.share}:null}catch(e){LB.list=[];LB.err=e.code||e.message}
  renderLb();
 }
 function renderLb(){
  const me=$('#lb-me');
  if(!window.FB_CONFIG||!USER){me.innerHTML='<p class="note">Logga in under Mina spel för att se och gå med i topplistan.</p>';$('#lb-t').innerHTML='';return}
  if(LB.err){me.innerHTML='<p class="note">Topplistan kunde inte läsas ('+esc(LB.err)+'). Kontrollera att säkerhetsreglerna för topplistan är publicerade i Firebase.</p>'}
- else if(LB.me){me.innerHTML='<p>Du är med som <b>'+esc(LB.me.name)+'</b>. Listan uppdateras automatiskt när dina spel avgörs.</p><div class="skc"><button class="ghost" id="lb-out">Lämna topplistan</button></div>';
-  $('#lb-out').onclick=async e=>{if(e.target.dataset.arm!=='1'){e.target.dataset.arm='1';e.target.textContent='Klicka igen för att lämna';return}try{await FB.fs.deleteDoc(FB.fs.doc(FB.db,'leaderboard',USER.uid))}catch(x){}LB.me=null;lbLoad()}}
+ else if(LB.me){me.innerHTML='<p>Du är med som <b>'+esc(LB.me.name)+'</b>. Listan uppdateras automatiskt när dina spel avgörs.</p><label class="chk"><input type="checkbox" id="lb-share"'+(LB.me.share?' checked':'')+'> Dela mina spel med kompisarna (öppna spel och de senaste 30 dagarnas avgjorda, med odds och insats)</label><div class="skc"><button class="ghost" id="lb-out">Lämna topplistan</button></div>';
+  $('#lb-share').onchange=async e=>{LB.me.share=e.target.checked;lbSync();if(LB.me.share){ST.set('vb.feed.'+USER.uid,{});await feedSyncAll()}else await feedUnshareAll();feedLoad()};
+  $('#lb-out').onclick=async e=>{if(e.target.dataset.arm!=='1'){e.target.dataset.arm='1';e.target.textContent='Klicka igen för att lämna';return}try{await FB.fs.deleteDoc(FB.fs.doc(FB.db,'leaderboard',USER.uid))}catch(x){}await feedUnshareAll();LB.me=null;lbLoad();feedLoad()}}
  else{me.innerHTML='<form class="af" id="lb-f"><label>Visningsnamn<input id="lb-n" maxlength="30" required placeholder="T.ex. Isac"></label><div class="flt"><button class="pri">Gå med i topplistan</button></div></form>';
   $('#lb-f').onsubmit=e=>{e.preventDefault();const n=$('#lb-n').value.trim().slice(0,30);if(!n)return;LB.me={name:n};lbSync()}}
  const now=new Date(),cur=ymd(now).slice(0,7),prev=ymd(new Date(now.getFullYear(),now.getMonth()-1,1)).slice(0,7);
@@ -1329,13 +1336,45 @@ function renderLb(){
 }
 function lbBind(){addEventListener('hashchange',show);show();$('#lb-k').onchange=e=>{LB.k=e.target.value;renderLb()};$('#lb-p').onchange=e=>{LB.p=e.target.value;renderLb()}}
 
+/* ---------- Kompisarnas spel ----------
+   Frivilligt: den som slår på "Dela mina spel" lägger en kopia av sina öppna spel och de senaste 30
+   dagarnas avgjorda spel i samlingen feed/{uid}__{spel-id}. Alla inloggade kan läsa den, men var och en
+   kan bara skriva och ta bort sina egna. Slår man av delningen tas kopiorna bort. */
+let FEED={list:[],f:'open',err:null};
+const sharing=()=>!!(USER&&FB&&LB.me?.share);
+const feedDoc=b=>({uid:USER.uid,name:LB.me?.name||'',label:String(b.label||'').slice(0,200),odds:b.odds??null,stake:b.stake??null,d:b.d||'',status:b.status||'open',
+ div:b.div||'',h:b.h||'',a:b.a||'',score:b.score??null,created:b.created||Date.now(),updated:Date.now()});
+async function feedPut(b){if(!sharing()||!b?.id)return;try{await FB.fs.setDoc(FB.fs.doc(FB.db,'feed',USER.uid+'__'+b.id),feedDoc(b))}catch(e){FEED.err=e.code||e.message}}
+async function feedDel(id){if(!USER||!FB)return;try{await FB.fs.deleteDoc(FB.fs.doc(FB.db,'feed',USER.uid+'__'+id))}catch(e){}}
+async function feedSyncAll(){
+ if(!sharing())return;const key='vb.feed.'+USER.uid,seen=ST.get(key,{}),cut=ymd(new Date(Date.now()-30*864e5));
+ for(const b of BETS){if(b.status!=='open'&&(b.d||'')<cut)continue;const sig=[b.status,b.odds,b.stake,b.label,b.score].join('|');if(seen[b.id]===sig)continue;await feedPut(b);if(!FEED.err)seen[b.id]=sig}
+ ST.set(key,seen)}
+async function feedUnshareAll(){const{fs,db}=FB;try{const q=await fs.getDocs(fs.query(fs.collection(db,'feed'),fs.where('uid','==',USER.uid)));for(const d of q.docs)await fs.deleteDoc(d.ref)}catch(e){}ST.set('vb.feed.'+USER.uid,{})}
+async function feedLoad(){if(!USER||!FB){FEED.list=[];renderFeed();return}
+ try{const q=await FB.fs.getDocs(FB.fs.collection(FB.db,'feed'));FEED.list=q.docs.map(d=>d.data());FEED.err=null}catch(e){FEED.list=[];FEED.err=e.code||e.message}renderFeed()}
+function renderFeed(){
+ const box=$('#feed');if(!box)return;
+ if(!USER){box.innerHTML='<p class="note">Logga in under Mina spel för att se kompisarnas spel.</p>';return}
+ if(FEED.err){box.innerHTML='<p class="note">Kunde inte läsa kompisarnas spel ('+esc(FEED.err)+'). Kontrollera att de nya säkerhetsreglerna är publicerade i Firebase.</p>';return}
+ const cut=ymd(new Date(Date.now()-30*864e5));
+ const L=FEED.list.filter(x=>FEED.f==='open'?x.status==='open':x.status!=='open'&&(x.d||'')>=cut)
+  .sort((a,b)=>FEED.f==='open'?(a.d||'').localeCompare(b.d||'')||(b.created||0)-(a.created||0):(b.updated||0)-(a.updated||0));
+ const st={won:'<span class="won">Vunnet</span>',lost:'<span class="lost">Förlorat</span>',void:'Ogiltigt',open:'Öppet'};
+ box.innerHTML=L.length?'<div class="scroll"><table class="stack"><thead><tr><th>Vem</th><th>Spel</th><th>Odds</th><th>Insats</th><th>Datum</th><th>Status</th></tr></thead><tbody>'+L.map((x,i)=>
+  '<tr'+(x.uid===USER.uid?' class="hi"':'')+'><td><b>'+esc(x.name||'?')+'</b>'+(x.uid===USER.uid?' <small class="note">du</small>':'')+'</td><td>'+esc(x.label)+(x.div&&x.h&&x.a&&DB.lg[x.div]?' <a href="#analys" data-fd="'+i+'" class="note">analysera</a>':'')+'</td><td>'+(x.odds?f1(x.odds,2):'–')+'</td><td>'+(x.stake!=null?Math.round(x.stake)+' kr':'–')+'</td><td>'+esc(nice(x.d))+'</td><td>'+(st[x.status]||esc(x.status))+(x.score?' <small class="note">'+esc(x.score)+'</small>':'')+'</td></tr>').join('')+'</tbody></table></div>'
+  :'<p class="note">'+(FEED.f==='open'?'Inga öppna spel delade just nu.':'Inga avgjorda spel de senaste 30 dagarna.')+' Bara den som slagit på "Dela mina spel" syns här.</p>';
+ box.onclick=e=>{const a=e.target.closest('a[data-fd]');if(!a)return;e.preventDefault();const x=L[+a.dataset.fd];S.lg=x.div;S.h=x.h;S.a=x.a;persist();render();go('analys')};
+}
+function feedBind(){$('#feed-f').onclick=e=>{const b=e.target.closest('button');if(!b)return;FEED.f=b.dataset.f;document.querySelectorAll('#feed-f button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderFeed()}}
+
 /* ---------- Översikt och flikar ---------- */
 const VIEWS=['oversikt','vardelista','matcher','analys','lag','profil','stryktipset','spel','topp','data'],OLD={top:'analys',kommande:'matcher',varde:'analys',spelare:'analys',form:'analys',tabell:'analys'};
 function go(v){if(location.hash!=='#'+v)location.hash=v;else show()}
 function show(){let v=(location.hash||'').slice(1);v=OLD[v]||v;if(!VIEWS.includes(v))v='oversikt';
  document.querySelectorAll('[data-view]').forEach(e=>{e.hidden=e.dataset.view!==v});
  document.querySelectorAll('#tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+v){a.setAttribute('aria-current','page');a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current')});
- window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest();if(v==='vardelista')renderVL();if(v==='lag')renderTeam();if(v==='profil')renderProfile()}
+ window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest();if(v==='vardelista')renderVL();if(v==='lag')renderTeam();if(v==='profil')renderProfile();if(v==='topp')feedLoad()}
 function ovVal(){
  const L=DB.fx.filter(f=>!started(f)&&DB.lg[f.div]).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1).slice(0,8);
  $('#ov-val').innerHTML=L.length?L.map((f,i)=>{const m=mktProb(f);return'<li><button data-i="'+i+'"><b>'+esc(f.h+' – '+f.a)+'</b><span class="tag">'+(m['1']!=null?pc(m['1'])+' · '+pc(m.X)+' · '+pc(m['2']):'')+'</span><small>'+esc(nice(f.d)+' '+se(f.t)+' · '+(DB.lg[f.div]?.name||f.div))+'</small></button></li>'}).join('')
@@ -1377,7 +1416,7 @@ const dz=$('#drop');
 ['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
 dz.addEventListener('drop',e=>{const f=[...(e.dataTransfer?.files||[])];if(f.length)files(f)});
 $('#wipe').onclick=()=>{try{localStorage.removeItem('vb.lg');localStorage.removeItem('vb.fx')}catch(e){}location.reload()};
-stkBind();betBind();lbBind();vlBind();lagBind();
+stkBind();betBind();lbBind();vlBind();lagBind();feedBind();
 boot().then(fbInit);
 }
 </script>

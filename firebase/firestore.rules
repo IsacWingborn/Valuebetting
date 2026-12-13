@@ -14,5 +14,16 @@ service cloud.firestore {
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 30;
     }
+    // Kompisarnas spel: frivilligt delade kopior av spel. Alla inloggade kan läsa,
+    // var och en skriver och tar bort bara sina egna (dokument-id börjar med eget uid).
+    match /feed/{id} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && id.matches(request.auth.uid + '__.+')
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.label is string
+        && request.resource.data.label.size() <= 200;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
   }
 }
