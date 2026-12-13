@@ -23,7 +23,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-BASE = "https://soccer.highlightly.net"
+# Sport API (alla sporter, Pro-planen). Fotbollen ligger under /football.
+# För den fristående Football API:t: HIGHLIGHTLY_BASE=https://soccer.highlightly.net och tomt prefix.
+BASE = os.environ.get("HIGHLIGHTLY_BASE", "https://sports.highlightly.net")
+PREFIX = os.environ.get("HIGHLIGHTLY_PREFIX", "/football")
 KEY = os.environ.get("HIGHLIGHTLY_KEY", "").strip()
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "data", "players")
 
@@ -60,7 +63,7 @@ def api(path, **params):
     if calls >= limit:
         raise OutOfBudget()
     q = {k: v for k, v in params.items() if v is not None}
-    url = BASE + path + ("?" + urllib.parse.urlencode(q) if q else "")
+    url = BASE + PREFIX + path + ("?" + urllib.parse.urlencode(q) if q else "")
     req = urllib.request.Request(url, headers={"x-rapidapi-key": KEY, "Accept": "application/json",
                                                "User-Agent": "valuebetting-data/1.0 (personal use)"})
     calls += 1
