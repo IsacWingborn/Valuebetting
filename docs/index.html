@@ -700,6 +700,7 @@ const TOPL=['E0','SP1','I1','D1','F1'];
 async function loadLU(){if(LU)return LU;LU=await fetch('data/players/lineups.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));return LU}
 // Derbyn (football-data-namn). Bakåttestet gav cirka 20 % fler kort i dessa matcher.
 const DERBY=[["Arsenal","Tottenham"],["Arsenal","Chelsea"],["Chelsea","Tottenham"],["Liverpool","Everton"],["Man United","Man City"],["Man United","Liverpool"],["Newcastle","Sunderland"],["Aston Villa","Birmingham"],["West Ham","Tottenham"],["West Ham","Millwall"],["Crystal Palace","Brighton"],["Wolves","West Brom"],["Nott'm Forest","Derby"],["Southampton","Portsmouth"],["Sheffield United","Sheffield Weds"],["Leeds","Man United"],["Ipswich","Norwich"],["Cardiff","Swansea"],["Bristol City","Bristol Rvs"],["Celtic","Rangers"],["Hearts","Hibernian"],["Dundee","Dundee United"],["Real Madrid","Barcelona"],["Real Madrid","Ath Madrid"],["Barcelona","Espanol"],["Sevilla","Betis"],["Inter","Milan"],["Roma","Lazio"],["Juventus","Torino"],["Juventus","Inter"],["Genoa","Sampdoria"],["Dortmund","Schalke 04"],["Bayern Munich","Dortmund"],["Hamburg","St Pauli"],["Galatasaray","Fenerbahce"],["Galatasaray","Besiktas"],["Fenerbahce","Besiktas"],["Olympiakos","Panathinaikos"],["AEK","Panathinaikos"],["Olympiakos","AEK"],["PAOK","Aris"],["Ajax","Feyenoord"],["Ajax","PSV Eindhoven"],["Feyenoord","PSV Eindhoven"],["Benfica","Sp Lisbon"],["Benfica","Porto"],["Porto","Sp Lisbon"],["Marseille","Paris SG"],["Lyon","St Etienne"],["Nice","Monaco"],["Club Brugge","Anderlecht"],["Standard","Anderlecht"],["Club Brugge","Cercle Brugge"],["Antwerp","Beerschot VA"]];
+const atLeast2=(l,disp)=>{const r=l/(disp-1),q=r/(r+l),p0=Math.pow(q,r);return 1-p0-p0*r*(1-q)};
 const isDerby=(h,a)=>DERBY.some(([x,y])=>(x===h&&y===a)||(x===a&&y===h));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const PK=['sot','sh','g','xg','fo','fd','c','tk'];
@@ -733,8 +734,8 @@ function plTeam(X,tn,LG){
  for(const r of X.prevRows||[]){const p=byPid[r.pid];if(!p||!(r.min>0))continue;
   for(const k of PK){if(r[k]==null)continue;p.s[k]=(p.s[k]||0)+0.5*r[k];p.mm[k]=(p.mm[k]||0)+0.5*r.min}}
  // Krympning mot positionens snitt, testad på toppligornas säsong: kort och fouls som om spelaren hade
- // 1800 extra minuter (kort är mycket slumpmässiga), mål och xG 900, skott 450.
- for(const p of Object.values(P)){p.r={};for(const k of PK){const K=k==='c'||k==='fo'||k==='tk'?1800:k==='g'||k==='xg'?900:450,a=LG.avg(p.pos,k);p.r[k]=((p.s[k]||0)+a*K/90)/((p.mm[k]||0)+K)*90}
+ // 1800 extra minuter (kort är mycket slumpmässiga), mål, xG och skott på mål 900, skott 450.
+ for(const p of Object.values(P)){p.r={};for(const k of PK){const K=k==='c'||k==='fo'||k==='tk'?1800:k==='g'||k==='xg'||k==='sot'?900:450,a=LG.avg(p.pos,k);p.r[k]=((p.s[k]||0)+a*K/90)/((p.mm[k]||0)+K)*90}
   p.rec5=rec5.filter(m=>p.st.has(m)).length;p.reg=rec8.filter(m=>p.st.has(m)).length/Math.max(1,rec8.length);
   p.recent=rec8.some(m=>p.ms.has(m));p.startMin=(p.smin+82*3)/(p.starts+3);
   p.subMin=p.apps>p.starts?(p.min-p.smin)/(p.apps-p.starts):18;p.playedLast=p.ms.has(last)}
@@ -770,7 +771,9 @@ async function renderPl(){
   const txg=D.T.nw?D.T.xgF/D.T.nw:null,tg=D.T.n?D.T.gF/D.T.n:null,games=M.filter(m=>m.h===team||m.a===team).length,full=D.T.n>=games;
   const rows=D.P.filter(p=>p.pos!=='G'&&(L?status(p)!=='ute':p.reg>0)).map(p=>{
    const st=status(p),mins=st==='bänk'?Math.min(30,p.subMin)*0.6:p.startMin,t=mins/90;
-   const lS=p.r.sot*t*fSot*venS*fTeam,lSh=p.r.sh*t*fSot*venS*fTeam;
+   // Kalibrerat i bakåttest på 9 832 starter i toppligorna: skott på mål ×0,93 (överskattades), skott ×1,08
+   // med negativ binomial (spridning 1,3), eftersom skott varierar mer än Poisson.
+   const lS=0.93*p.r.sot*t*fSot*venS*fTeam,lSh=1.08*p.r.sh*t*fSot*venS*fTeam;
    const sh90=txg&&p.r.xg!=null?(0.7*p.r.xg+0.3*p.r.g)/(0.7*txg+0.3*(tg||txg)):tg?(0.6*p.r.g+0.4*p.r.sot*0.3)/tg:0;
    const lG=lam*clamp(sh90,0,0.55)*t*fTeam;
    // Kort: tidigare gula (40 %), fouls (40 %) och tacklingar (20 %), gånger matchläget (hemma/borta och
@@ -780,7 +783,7 @@ async function renderPl(){
      if(full&&p.ycLast&&[5,10,15].includes(p.yc))flags.push('Gult kort nr '+p.yc+' senast, kolla avstängning');
    if(!L&&p.reg>=0.6&&!p.playedLast)flags.push('Spelade inte senast');
    if(st==='bänk')flags.push('Börjar på bänken');
-   const pr={goal:1-Math.exp(-lG),sot1:1-Math.exp(-lS),sot2:1-Math.exp(-lS)*(1+lS),sh2:1-Math.exp(-lSh)*(1+lSh),card:1-Math.exp(-lC)};
+   const pr={goal:1-Math.exp(-lG),sot1:1-Math.exp(-lS),sot2:1-Math.exp(-lS)*(1+lS),sh2:atLeast2(lSh,1.3),card:1-Math.exp(-lC)};
    return{p,st,pr,flags}}).sort((a,b)=>(a.st==='bänk')-(b.st==='bänk')||b.pr.sot1-a.pr.sot1);
   const id='pl-'+(home?'h':'a');
   const cell=(r,k)=>{const i=PLV.push({pid:r.p.pid,name:r.p.name,team:tn,m:k,p:r.pr[k]})-1;const v=r.pr[k];return'<td><button class="pp'+(v>=0.5&&k!=='card'||k==='card'&&v>=0.3?' hot':'')+'" data-pp="'+i+'">'+pc(v)+'</button></td>'};
