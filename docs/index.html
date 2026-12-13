@@ -726,12 +726,14 @@ async function renderVL(){
    })}
  }
  out.sort((a,b)=>b.ed-a.ed);
- VLS=out;
- box.innerHTML=out.length?'<div class="scroll"><table class="stack"><thead><tr><th>Match</th><th>Spel</th><th>Odds (svenskt)</th><th>Rättvist</th><th>Värde</th><th>Källa</th><th></th></tr></thead><tbody>'+out.slice(0,60).map((x,i)=>{
+ // Bästa spelet per match och källa, så att samma match inte fyller listan med flera linor.
+ const seen=new Set(),best=out.filter(x=>{const k=x.mid+x.src;if(seen.has(k))return false;seen.add(k);return true});
+ VLS=best;const out2=best;
+ box.innerHTML=out2.length?'<div class="scroll"><table class="stack"><thead><tr><th>Match</th><th>Spel</th><th>Odds (svenskt)</th><th>Rättvist</th><th>Värde</th><th>Källa</th><th></th></tr></thead><tbody>'+out2.slice(0,60).map((x,i)=>{
   const t=x.e.kick?new Date(x.e.kick).toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit'}):'';
-  return'<tr><td><b>'+esc(x.e.h+' – '+x.e.a)+'</b><small class="note" style="display:block">'+esc(nice(x.e.d)+' '+t+' · '+(DB.lg[x.e.code]?.name||x.e.code))+'</small></td><td>'+esc(mkLabel(x.mk,x.v))+'</td><td><b>'+f1(x.odds,2)+'</b></td><td>'+f1(1/x.p,2)+(x.mkt?' <small class="note">(marknad '+f1(1/x.mkt,2)+')</small>':'')+'</td><td class="won">+'+f1(x.ed*100,1)+' %</td><td>'+x.src+'</td><td><button class="ghost sm" data-vl="'+i+'">+ Spel</button></td></tr>'}).join('')+'</tbody></table></div>'
+  return'<tr><td><b>'+esc(x.e.h+' – '+x.e.a)+'</b><small class="note" style="display:block">'+esc(nice(x.e.d)+' '+t+' · '+(DB.lg[x.e.code]?.name||x.e.code))+'</small></td><td>'+esc(mkLabel(x.mk,x.v))+'</td><td><b>'+f1(x.odds,2)+'</b></td><td>'+f1(1/x.p,2)+(x.mkt?' <small class="note">(marknad '+f1(1/x.mkt,2)+')</small>':'')+'</td><td class="won">+'+f1(x.ed*100,1)+' %</td><td>'+x.src+(x.src==='Hörnmodellen'&&!TOPL.includes(x.e.code)?'<small class="note" style="display:block">otestad liga</small>':'')+'</td><td><button class="ghost sm" data-vl="'+i+'">+ Spel</button></td></tr>'}).join('')+'</tbody></table></div>'
   :'<p class="note">Inga spel med minst '+Math.round(min*100)+' % värde just nu. Nya odds kommer varje natt och en timme före avspark.</p>';
- $('#vl-note').textContent='Rättvist odds för hörnor kommer från hörnmodellen. Den slog spelbolagen i ett första test på 152 toppligamatcher, men det är inte säkerställt än. Oddsjakt jämför bästa svenska odds (Unibet, Betsson, LeoVegas, bet365, Bwin, 888sport, Interwetten) med snittet av alla bolag utan marginal. Kolla alltid oddset hos bolaget innan du spelar, det kan ha ändrats.';
+ $('#vl-note').textContent='Listan visar bästa spelet per match. Rättvist odds för hörnor kommer från hörnmodellen. Den slog spelbolagen i ett första test på 152 matcher i de fem stora ligorna, men det är inte säkerställt än, och i övriga ligor är den inte testad mot odds alls. Oddsjakt jämför bästa svenska odds (Unibet, Betsson, LeoVegas, bet365, Bwin, 888sport, Interwetten) med snittet av alla bolag utan marginal. Kolla alltid oddset hos bolaget innan du spelar, det kan ha ändrats.';
 }
 let VLS=[];
 function vlBind(){
