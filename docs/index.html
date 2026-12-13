@@ -679,9 +679,12 @@ const RAWC=["m","d","team","pid","name","pos","min","sub","g","sot","sh","yc","r
 const RAW={},RAWP={};let LU=null;
 async function loadRaw(code){
  // Samma hämtning delas av alla som frågar samtidigt.
- RAWP[code]??=fetch('data/players/raw-'+encodeURIComponent(code)+'.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null)
-  .then(j=>RAW[code]=j?j.map(r=>{const o={};RAWC.forEach((k,i)=>{if(i<r.length)o[k]=r[i]});o.c=o.yc||0;if(r.length<RAWC.length){o.xg=o.fo=o.fd=o.dr=undefined}return o}):null);
+ const conv=(j,prev)=>(j||[]).map(r=>{const o={};RAWC.forEach((k,i)=>{if(i<r.length)o[k]=r[i]});o.c=o.yc||0;if(r.length<RAWC.length){o.xg=o.fo=o.fd=o.dr=undefined}if(prev)o.prev=1;return o});
+ const get=f=>fetch('data/players/'+f,{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
+ RAWP[code]??=Promise.all([get('raw-'+encodeURIComponent(code)+'.json'),TOPL.includes(code)?get('raw-'+encodeURIComponent(code)+'-prev.json'):null])
+  .then(([j,pj])=>{if(!j)return RAW[code]=null;const X=conv(j,false);X.prevRows=conv(pj,true);return RAW[code]=X});
  return RAWP[code]}
+const TOPL=['E0','SP1','I1','D1','F1'];
 async function loadLU(){if(LU)return LU;LU=await fetch('data/players/lineups.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));return LU}
 // Derbyn (football-data-namn). Bakåttestet gav cirka 20 % fler kort i dessa matcher.
 const DERBY=[["Arsenal","Tottenham"],["Arsenal","Chelsea"],["Chelsea","Tottenham"],["Liverpool","Everton"],["Man United","Man City"],["Man United","Liverpool"],["Newcastle","Sunderland"],["Aston Villa","Birmingham"],["West Ham","Tottenham"],["West Ham","Millwall"],["Crystal Palace","Brighton"],["Wolves","West Brom"],["Nott'm Forest","Derby"],["Southampton","Portsmouth"],["Sheffield United","Sheffield Weds"],["Leeds","Man United"],["Ipswich","Norwich"],["Cardiff","Swansea"],["Bristol City","Bristol Rvs"],["Celtic","Rangers"],["Hearts","Hibernian"],["Dundee","Dundee United"],["Real Madrid","Barcelona"],["Real Madrid","Ath Madrid"],["Barcelona","Espanol"],["Sevilla","Betis"],["Inter","Milan"],["Roma","Lazio"],["Juventus","Torino"],["Juventus","Inter"],["Genoa","Sampdoria"],["Dortmund","Schalke 04"],["Bayern Munich","Dortmund"],["Hamburg","St Pauli"],["Galatasaray","Fenerbahce"],["Galatasaray","Besiktas"],["Fenerbahce","Besiktas"],["Olympiakos","Panathinaikos"],["AEK","Panathinaikos"],["Olympiakos","AEK"],["PAOK","Aris"],["Ajax","Feyenoord"],["Ajax","PSV Eindhoven"],["Feyenoord","PSV Eindhoven"],["Benfica","Sp Lisbon"],["Benfica","Porto"],["Porto","Sp Lisbon"],["Marseille","Paris SG"],["Lyon","St Etienne"],["Nice","Monaco"],["Club Brugge","Anderlecht"],["Standard","Anderlecht"],["Club Brugge","Cercle Brugge"],["Antwerp","Beerschot VA"]];
@@ -713,6 +716,10 @@ function plTeam(X,tn,LG){
   if(r.pos)p.pos=r.pos;p.yc+=r.yc||0;if(r.m===last){p.rcLast=r.rc||0;p.ycLast=r.yc||0}
   if(!(r.min>0))continue;p.apps++;p.min+=r.min;p.ms.add(r.m);if(!r.sub){p.starts++;p.smin+=r.min;p.st.add(r.m)}
   for(const k of PK){if(r[k]==null)continue;p.s[k]=(p.s[k]||0)+r[k];p.mm[k]=(p.mm[k]||0)+r.min}}
+ // Förra säsongen (toppligorna) väger hälften så mycket som den här, oavsett vilket lag spelaren spelade i.
+ const byPid={};for(const p of Object.values(P))if(p.pid!=null)byPid[p.pid]=p;
+ for(const r of X.prevRows||[]){const p=byPid[r.pid];if(!p||!(r.min>0))continue;
+  for(const k of PK){if(r[k]==null)continue;p.s[k]=(p.s[k]||0)+0.5*r[k];p.mm[k]=(p.mm[k]||0)+0.5*r.min}}
  // Krympning mot positionens snitt, testad på toppligornas säsong: kort och fouls som om spelaren hade
  // 1800 extra minuter (kort är mycket slumpmässiga), mål och xG 900, skott 450.
  for(const p of Object.values(P)){p.r={};for(const k of PK){const K=k==='c'||k==='fo'?1800:k==='g'||k==='xg'?900:450,a=LG.avg(p.pos,k);p.r[k]=((p.s[k]||0)+a*K/90)/((p.mm[k]||0)+K)*90}

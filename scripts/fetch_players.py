@@ -413,7 +413,7 @@ def main():
     global MIN_LEFT
     MIN_LEFT = reserve
     log = [f"Reserverar {reserve} anrop för dagens startelvor och odds."]
-    raws, odds = {}, {}
+    raws, odds, prevraw = {}, {}, {}
 
     try:
         for code, (lname, country) in LEAGUES.items():
@@ -450,7 +450,25 @@ def main():
                 if not e[1] and e[0] and e[0] < (today - dt.timedelta(days=1)).isoformat():
                     e[1] = True
 
+        # Förra säsongen för toppligorna: bara box score, ger mer underlag per spelare.
+        for code in [c for c in TOP if c in LEAGUES and state["leagues"].get(c, {}).get("id")]:
+            Q = state.setdefault("prev", {}).setdefault(code, {"season": season - 1, "listed": False, "seen": {}, "done": []})
+            if not Q["listed"]:
+                offset = 0
+                while True:
+                    j = api("/matches", leagueId=state["leagues"][code]["id"], season=season - 1, limit=100, offset=offset)
+                    ms = as_list(j)
+                    for m in ms:
+                        e = seen_entry(m, now)
+                        e[1] = True  # hela säsongen är spelad
+                        Q["seen"][str(m["id"])] = e
+                    total = g(j, "pagination", "totalCount", default=len(ms))
+                    offset += 100
+                    if not ms or offset >= total:
+                        break
+                Q["listed"] = True
         raws.update({c: load(f"raw-{c}.json", []) for c in state["leagues"]})
+        prevraw = {c: load(f"raw-{c}-prev.json", []) for c in state.get("prev", {})}
         odds.update({c: load(f"odds-{c}.json", {}) for c in state["leagues"]})
         recent = (today - dt.timedelta(days=3)).isoformat()
         soon = (today + dt.timedelta(days=2)).isoformat()
@@ -468,6 +486,10 @@ def main():
                     tasks.append((2 if d >= recent else 4, d, "odds", code, mid))
                 if not e[1] and today.isoformat() <= d <= soon:
                     tasks.append((1, d, "odds", code, mid))
+        for code, Q in state.get("prev", {}).items():
+            if code in LEAGUES:
+                done = set(Q["done"])
+                tasks += [(5, e[0], "prev", code, mid) for mid, e in Q["seen"].items() if mid not in done]
         # Högst prioritet först, inom samma prioritet nyast först (kommande matcher: närmast först).
         tasks.sort(key=lambda t: t[1], reverse=True)  # nyast först ...
         tasks.sort(key=lambda t: (t[0], t[1] if t[0] == 1 else ""))  # ... men kommande matcher närmast först
@@ -477,6 +499,13 @@ def main():
             L = state["leagues"][code]
             e = L["seen"].get(mid, [])
             try:
+                if kind == "prev":
+                    Q = state["prev"][code]
+                    e = Q["seen"].get(mid, [])
+                    rows = parse_box(mid, d, api(f"/box-score/{mid}"), e[2] if len(e) > 2 else None)
+                    prevraw[code] = [r for r in prevraw[code] if r[0] != mid] + rows
+                    Q["done"].append(mid)
+                    continue
                 if kind == "box":
                     rows = parse_box(mid, d, api(f"/box-score/{mid}"), e[2] if len(e) > 2 else None)
                     if rows:
@@ -506,6 +535,8 @@ def main():
             save(f"{code}.json", aggregate(code, raw))
             if code in odds:
                 save(f"odds-{code}.json", odds[code])
+        for code, rows in prevraw.items():
+            save(f"raw-{code}-prev.json", rows)
         left = {c: sum(1 for m, e in L["seen"].items() if e[1] and m not in set(L["done"]))
                 for c, L in state.get("leagues", {}).items()}
         oleft = {c: sum(1 for m, e in L["seen"].items() if e[1] and m not in set(L.get("odds_done", [])))
@@ -516,7 +547,9 @@ def main():
         save("state.json", state)
         save("index.json", {"updated": state["updated"], "season": season,
                             "leagues": {c: {"done": len(L["done"]), "left": left.get(c, 0),
-                                            "odds": len(L.get("odds_done", [])), "odds_left": oleft.get(c, 0)}
+                                            "odds": len(L.get("odds_done", [])), "odds_left": oleft.get(c, 0),
+                                            **({"prev": len(state["prev"][c]["done"]), "prev_left": len(state["prev"][c]["seen"]) - len(state["prev"][c]["done"])}
+                                               if c in state.get("prev", {}) else {})}
                                         for c, L in state.get("leagues", {}).items()}})
         for line in log:
             print(line)
