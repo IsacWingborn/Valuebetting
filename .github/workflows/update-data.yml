@@ -5,6 +5,11 @@ on:
     - cron: "23 3 * * *"
     - cron: "23 13 * * *"
   workflow_dispatch:
+    inputs:
+      budget:
+        description: "Max antal Highlightly-anrop (tomt = 7000)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -31,10 +36,11 @@ jobs:
         run: python scripts/ratings.py
       - name: Bakåttesta modellen
         run: python scripts/backtest.py
-      - name: Hämta spelarstatistik från Highlightly (en gång per dygn)
+      - name: Hämta spelarstatistik och odds från Highlightly (en gång per dygn)
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '23 3 * * *'
         env:
           HIGHLIGHTLY_KEY: ${{ secrets.HIGHLIGHTLY_KEY }}
+          HIGHLIGHTLY_BUDGET: ${{ github.event.inputs.budget || '7000' }}
         run: python scripts/fetch_players.py
       - name: Spara ändringar
         run: |

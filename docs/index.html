@@ -164,6 +164,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
   <p class="lead">Rättvist odds räknas från marknaden, alltså spelbolagens snittodds utan deras marginal, när sådana finns. Det är träffsäkrare än modellen enligt bakåttestet. Skriv in oddset hos ditt spelbolag: gult betyder att det är minst 5 % bättre än rättvist. För hörnor, kort och liknande finns inga marknadsodds, och då används modellen.</p>
   <div class="two">
    <div class="scroll"><table class="stack" id="mk"></table></div>
+   <p class="note" id="mkn"></p>
    <div style="display:grid;gap:16px;align-content:start">
     <div class="box">
      <h3>Svenska folkets streck</h3>
@@ -590,10 +591,23 @@ let MKP={};
 function devig(o){let lo=.5,hi=2,k=1;for(let n=0;n<50;n++){k=(lo+hi)/2;const s=o.reduce((t,x)=>t+Math.pow(1/x,k),0);if(s>1)lo=k;else hi=k}const q=o.map(x=>Math.pow(1/x,k)),t=q.reduce((a,b)=>a+b,0);return q.map(x=>x/t)}
 function mktProb(fx){const r={};if(fx?.oh>1&&fx?.od>1&&fx?.oa>1){[r['1'],r.X,r['2']]=devig([fx.oh,fx.od,fx.oa])}if(fx?.oo>1&&fx?.ou>1){[r.O25,r.U25]=devig([fx.oo,fx.ou])}return r}
 const fairP=id=>MKP[id]??MK.find(x=>x[0]===id)[2](P);
+/* Odds från Highlightly: snitt, bästa och bästa hos svenska bolag per utfall, för alla spelbolag i datan. */
+const OD={},ODP={};
+const loadOdds=code=>ODP[code]??=fetch('data/players/odds-'+encodeURIComponent(code)+'.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({})).then(j=>OD[code]=j);
+const OU=k=>[k,'Over',['Over','Under']],UO=k=>[k,'Under',['Over','Under']],R3=['Home','Draw','Away'];
+const HMAP={'1':['1X2','Home',R3],X:['1X2','Draw',R3],'2':['1X2','Away',R3],O15:OU('G1.5'),O25:OU('G2.5'),U25:UO('G2.5'),O35:OU('G3.5'),
+ BT:['BTTS','Yes',['Yes','No']],NBT:['BTTS','No',['Yes','No']],C85:OU('C8.5'),C95:OU('C9.5'),C105:OU('C10.5'),C115:OU('C11.5'),K35:OU('K3.5'),K45:OU('K4.5'),K55:OU('K5.5')};
+function hlOdds(){const O=OD[S.lg];if(!O)return null;const fx=curFx();let best=null;
+ for(const e of Object.values(O)){if(fx&&e.d!==fx.d)continue;if(matchTeam(S.h,[e.h])&&matchTeam(S.a,[e.a])&&(!best||e.t>best.t))best=e}return best}
+let BEST={},HL=null;
 function renderMk(){
- const o=oddsFor(),fx=curFx();MKP=mktProb(fx);
- const rows=MK.map(([id,l,f,fk])=>{const p=f(P);if(p==null)return'';const def=o[id]??(fk&&fx?fx[fk]:null);const fp=fairP(id);
-  return'<tr><td>'+l+'</td><td>'+(MKP[id]!=null?pc(MKP[id]):'–')+'</td><td>'+pc(p)+'</td><td>'+(fp>0.005?f1(1/fp,2):'–')+(MKP[id]==null?' <span class="note">modell</span>':'')+'</td><td><input class="oin" id="o-'+id+'" data-id="'+id+'" inputmode="decimal" value="'+(def!=null?esc(String(def).replace('.',',')):'')+'" aria-label="Odds för '+l+'"></td><td id="v-'+id+'"></td><td><button class="ghost sm" data-bet="'+id+'">+ Spel</button></td></tr>'}).join('');
+ if(OD[S.lg]===undefined){loadOdds(S.lg).then(()=>renderMk())}
+ const o=oddsFor(),fx=curFx();MKP=mktProb(fx);BEST={};HL=hlOdds();
+ if(HL)for(const[id,[mk,v,all]]of Object.entries(HMAP)){const m=HL.o[mk];if(!m||!all.every(x=>m[x]))continue;
+  const q=devig(all.map(x=>m[x][0]));MKP[id]=q[all.indexOf(v)];BEST[id]={se:m[v][2],max:m[v][1],n:m[v][3]}}
+ const rows=MK.map(([id,l,f,fk])=>{const p=f(P);if(p==null)return'';const def=o[id]??BEST[id]?.se??(fk&&fx?fx[fk]:null);const fp=fairP(id);
+  return'<tr><td>'+l+'</td><td>'+(MKP[id]!=null?pc(MKP[id]):'–')+'</td><td>'+pc(p)+'</td><td>'+(fp>0.005?f1(1/fp,2):'–')+(MKP[id]==null?' <span class="note">modell</span>':'')+'</td><td><input class="oin" id="o-'+id+'" data-id="'+id+'" inputmode="decimal" value="'+(def!=null?esc(String(def).replace('.',',')):'')+'" aria-label="Odds för '+l+'">'+(BEST[id]?'<small class="note" style="display:block">bäst '+f1(BEST[id].max,2)+' · '+BEST[id].n+' bolag</small>':'')+'</td><td id="v-'+id+'"></td><td><button class="ghost sm" data-bet="'+id+'">+ Spel</button></td></tr>'}).join('');
+ $('#mkn').textContent=HL?'Marknad = snittet av spelbolagens odds i Highlightly utan marginal (hämtat '+HL.t.replace('T',' ')+'). Ditt odds är förifyllt med bästa odds hos svenska bolag (Unibet, Betsson, LeoVegas, bet365, Bwin, 888sport, Interwetten) när de finns. Kortodds kommer oftast bara från ett bolag.':'';
  $('#mk').innerHTML='<thead><tr><th>Spel</th><th>Marknad</th><th>Modell</th><th>Rättvist odds</th><th>Ditt odds</th><th>Värde</th><th></th></tr></thead><tbody>'+rows+'</tbody>';
  MK.forEach(([id])=>val(id));
  $('#mk').onclick=e=>{const b=e.target.closest('button[data-bet]');if(!b)return;const m=MK.find(x=>x[0]===b.dataset.bet);const p=fairP(m[0]);const fx=curFx();openBet({mk:m[0],label:S.h+' – '+S.a+': '+m[1],odds:num($('#o-'+m[0]).value),p,div:S.lg,h:S.h,a:S.a,d:fx?.d||TODAY})};

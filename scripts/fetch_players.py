@@ -33,14 +33,26 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "da
 # Ligor att samla spelare för, i prioritetsordning. Nyckeln är football-data-koden som sidan använder.
 # Värdet är (ligans namn hos Highlightly, land). Lägg till fler här om du vill.
 LEAGUES = {
-    "E0": ("Premier League", "England"),
-    "E1": ("Championship", "England"),
-    "E2": ("League One", "England"),
-    "E3": ("League Two", "England"),
+    "E0": ("Premier League", "England"), "E1": ("Championship", "England"),
+    "E2": ("League One", "England"), "E3": ("League Two", "England"), "EC": ("National League", "England"),
+    "SC0": ("Premiership", "Scotland"), "SC1": ("Championship", "Scotland"),
+    "SC2": ("League One", "Scotland"), "SC3": ("League Two", "Scotland"),
+    "D1": ("Bundesliga", "Germany"), "D2": ("2. Bundesliga", "Germany"),
+    "I1": ("Serie A", "Italy"), "I2": ("Serie B", "Italy"),
+    "SP1": ("La Liga", "Spain"), "SP2": ("Segunda División", "Spain"),
+    "F1": ("Ligue 1", "France"), "F2": ("Ligue 2", "France"),
+    "N1": ("Eredivisie", "Netherlands"), "B1": ("Jupiler Pro League", "Belgium"),
+    "P1": ("Primeira Liga", "Portugal"), "T1": ("Süper Lig", "Turkey"), "G1": ("Super League 1", "Greece"),
+    "SWE": ("Allsvenskan", "Sweden"), "NOR": ("Eliteserien", "Norway"),
+    "DNK": ("Superliga", "Denmark"), "FIN": ("Veikkausliiga", "Finland"),
 }
 
-BUDGET = int(os.environ.get("HIGHLIGHTLY_BUDGET", "95"))  # lämna lite marginal under 100
-PAUSE = 1.3  # sekunder mellan anrop
+# Pro-planen: 7 500 anrop per dygn och 12 per sekund. Lämna marginal.
+BUDGET = int(os.environ.get("HIGHLIGHTLY_BUDGET", "7000"))
+PAUSE = 0.15  # sekunder mellan anrop
+
+# Spelbolag med svensk licens som finns i Highlightlys odds. Bästa odds hos dessa visas separat.
+SE_BOOKS = {"Unibet", "Betsson", "LeoVegas Sport", "bet365", "Bwin", "888sport", "Interwetten"}
 
 # Kolumner i rådatan per spelare och match.
 # xg = expected goals, xa = expected assists, fo = fouls begångna, fd = fouls dragna,
@@ -213,6 +225,38 @@ def aggregate(code, raw):
     return {"code": code, "cols": cols, "players": rows, "teams": T}
 
 
+def parse_odds(j):
+    """Komprimerar alla spelbolags odds för en match till snitt, bästa och bästa svenska per utfall."""
+    keep = {"Full Time Result": "1X2", "Both Teams To Score": "BTTS"}
+    acc = {}
+    for d in as_list(j):
+        for o in d.get("odds") or []:
+            if o.get("type") != "prematch":
+                continue
+            mk = o.get("market") or ""
+            key = keep.get(mk)
+            if not key:
+                for pre, short in (("Total Goals ", "G"), ("Total Corners ", "C"), ("Total Cards ", "K")):
+                    if mk.startswith(pre):
+                        line = mk[len(pre):]
+                        if short != "G" or line in ("1.5", "2.5", "3.5"):
+                            key = short + line
+            if not key:
+                continue
+            for v in o.get("values") or []:
+                try:
+                    odd = float(v.get("odd"))
+                except (TypeError, ValueError):
+                    continue
+                if odd > 1:
+                    acc.setdefault(key, {}).setdefault(str(v.get("value")), []).append((odd, o.get("bookmakerName") in SE_BOOKS))
+    out = {}
+    for key, vals in acc.items():
+        out[key] = {k: [round(sum(x for x, _ in L) / len(L), 3), max(x for x, _ in L),
+                        max((x for x, se in L if se), default=None), len(L)] for k, L in vals.items()}
+    return out
+
+
 def seen_entry(m, now):
     return [str(m.get("date", ""))[:10], finished(m, now), g(m, "homeTeam", "name", default=""),
             g(m, "awayTeam", "name", default=""), str(m.get("date", ""))]
@@ -245,16 +289,14 @@ def lineups():
     state = load("state.json", {})
     global calls, limit
     calls, limit = used_today(state, today), BUDGET
-    days_fx = todays_fixtures(today)
-    if not days_fx:
-        print("Inga matcher i dag i ligorna med spelardata.")
-        return
     up = state.setdefault("upcoming", {})
     listed = state.setdefault("listed_day", {})
     LU = load("lineups.json", {})
+    OD = {}
     log = []
     try:
-        for code in sorted({f["div"] for f in days_fx}):
+        # Dagens matcher i alla ligor (ett anrop per liga och dag).
+        for code in LEAGUES:
             L = state.get("leagues", {}).get(code)
             if not L or not L.get("id") or listed.get(code) == today.isoformat():
                 continue
@@ -275,6 +317,11 @@ def lineups():
             if len(h["xi"]) >= 11 and len(a["xi"]) >= 11:
                 LU[mid] = {"code": u["code"], "d": u["kick"][:10], "kick": u["kick"], "h": u["h"], "a": u["a"], "home": h, "away": a}
                 log.append(f"Startelvor: {u['h']} – {u['a']}")
+                # Oddsen strax före avspark ligger nära stängningsoddsen.
+                o = parse_odds(api("/odds", matchId=mid))
+                if o:
+                    OD.setdefault(u["code"], load(f"odds-{u['code']}.json", {}))[mid] = {
+                        "d": u["kick"][:10], "h": u["h"], "a": u["a"], "t": now.strftime("%Y-%m-%dT%H:%M"), "o": o}
     except OutOfBudget:
         log.append("Dagens anropskvot är slut.")
     except RuntimeError as e:
@@ -285,6 +332,8 @@ def lineups():
         state["upcoming"] = {k: v for k, v in up.items() if v["kick"][:10] >= today.isoformat()}
         state["budget"] = {"day": today.isoformat(), "used": calls}
         save("lineups.json", LU)
+        for c, o in OD.items():
+            save(f"odds-{c}.json", o)
         save("state.json", state)
         for line in log:
             print(line)
@@ -332,6 +381,11 @@ def probe():
 
 
 def main():
+    """Nattkörning: matchlistor, box score och odds för alla ligor.
+
+    Prioritet: nya matcher (box score), odds för kommande matcher, odds för nya matcher,
+    sedan bakåt i säsongen för box score och odds tills allt är inhämtat.
+    """
     if not KEY:
         print("HIGHLIGHTLY_KEY saknas, hoppar över spelarstatistik.")
         return
@@ -344,24 +398,23 @@ def main():
         state = {"season": season, "leagues": {}}
     global calls, limit
     calls = used_today(state, today)
-    reserve = len(todays_fixtures(today)) + len(LEAGUES)
+    reserve = 3 * len(todays_fixtures(today)) + len(LEAGUES) + 50
     limit = max(0, BUDGET - reserve)
-    log = [f"Reserverar {reserve} anrop för dagens startelvor."] if reserve > len(LEAGUES) else []
-    raws = {}
+    log = [f"Reserverar {reserve} anrop för dagens startelvor och odds."]
+    raws, odds = {}, {}
 
     try:
         for code, (lname, country) in LEAGUES.items():
             L = state["leagues"].setdefault(code, {"id": None, "listed": False, "seen": {}, "done": []})
+            L.setdefault("odds_done", [])
             if not L["id"]:
                 res = as_list(api("/leagues", leagueName=lname, countryName=country, season=season))
-                exact = [x for x in res if str(x.get("name", "")).lower() == lname.lower()] or res
+                exact = [x for x in res if str(x.get("name", "")).lower() == lname.lower()]
                 if not exact:
-                    log.append(f"{code}: hittade ingen liga '{lname}' i {country}")
+                    log.append(f"{code}: hittade ingen liga '{lname}' i {country}: {[x.get('name') for x in res][:8]}")
                     continue
                 L["id"] = exact[0]["id"]
                 log.append(f"{code}: liga-id {L['id']} ({exact[0].get('name')})")
-            # Hela säsongens matchlista en gång, sedan bara de senaste dagarna. Listan hämtas
-            # om en gång om den sparades innan hemma- och bortalag fanns med.
             if any(len(e) < 5 for e in L["seen"].values()):
                 L["listed"] = False
             if not L["listed"]:
@@ -377,44 +430,58 @@ def main():
                         break
                 L["listed"] = True
             else:
-                for back in (1, 2):
+                for back in (-2, -1, 0, 1, 2):  # två dagar framåt för odds, två bakåt för resultat
                     day = (today - dt.timedelta(days=back)).isoformat()
                     for m in as_list(api("/matches", leagueId=L["id"], date=day, season=season)):
                         L["seen"][str(m["id"])] = seen_entry(m, now)
-            # Matcher som var ospelade vid listningen men har passerat räknas som spelade.
             for mid, e in L["seen"].items():
                 if not e[1] and e[0] and e[0] < (today - dt.timedelta(days=1)).isoformat():
                     e[1] = True
 
-        # Hämta box score: nyaste först, varvat mellan ligorna.
-        # Matcher som hämtades innan de nya fälten fanns hämtas om, efter de nya matcherna.
-        raws.update({code: load(f"raw-{code}.json", []) for code in state["leagues"]})
-        queues = {}
+        raws.update({c: load(f"raw-{c}.json", []) for c in state["leagues"]})
+        odds.update({c: load(f"odds-{c}.json", {}) for c in state["leagues"]})
+        recent = (today - dt.timedelta(days=3)).isoformat()
+        soon = (today + dt.timedelta(days=2)).isoformat()
+        tasks = []
         for code, L in state["leagues"].items():
             old = {r[0] for r in raws[code] if len(r) < len(RAW_COLS)}
-            done = set(L["done"]) - old
-            new = sorted(((e[0], mid) for mid, e in L["seen"].items() if e[1] and mid not in done and mid not in old), reverse=True)
-            queues[code] = new + sorted(((L["seen"].get(m, [""])[0], m) for m in old), reverse=True)
-        while any(queues.values()):
-            for code in list(queues):
-                if not queues[code]:
-                    continue
-                d, mid = queues[code].pop(0)
-                e = state["leagues"][code]["seen"].get(mid, [])
-                try:
+            done, odone = set(L["done"]) - old, set(L.get("odds_done", []))
+            for mid, e in L["seen"].items():
+                d = e[0]
+                if e[1] and mid not in done:
+                    tasks.append((0 if d >= recent and mid not in old else 3, d, "box", code, mid))
+                if e[1] and mid not in odone:
+                    tasks.append((2 if d >= recent else 4, d, "odds", code, mid))
+                if not e[1] and today.isoformat() <= d <= soon:
+                    tasks.append((1, d, "odds", code, mid))
+        # Högst prioritet först, inom samma prioritet nyast först (kommande matcher: närmast först).
+        tasks.sort(key=lambda t: t[1], reverse=True)  # nyast först ...
+        tasks.sort(key=lambda t: (t[0], t[1] if t[0] == 1 else ""))  # ... men kommande matcher närmast först
+        log.append(f"Uppgifter: {len(tasks)} ({sum(1 for t in tasks if t[2] == 'box')} box score, {sum(1 for t in tasks if t[2] == 'odds')} odds)")
+        for pri, d, kind, code, mid in tasks:
+            L = state["leagues"][code]
+            e = L["seen"].get(mid, [])
+            try:
+                if kind == "box":
                     rows = parse_box(mid, d, api(f"/box-score/{mid}"), e[2] if len(e) > 2 else None)
-                except RuntimeError as e:
-                    # Försök igen nästa körning, men ge upp efter tre misslyckanden.
-                    fails = state["leagues"][code].setdefault("fail", {})
-                    fails[mid] = fails.get(mid, 0) + 1
-                    log.append(f"{code} match {mid}: {e}")
-                    if fails[mid] < 3:
-                        continue
-                    rows = []
-                if rows:
-                    raws[code] = [r for r in raws[code] if r[0] != mid] + rows
-                if mid not in state["leagues"][code]["done"]:
-                    state["leagues"][code]["done"].append(mid)
+                    if rows:
+                        raws[code] = [r for r in raws[code] if r[0] != mid] + rows
+                    if mid not in L["done"]:
+                        L["done"].append(mid)
+                else:
+                    o = parse_odds(api("/odds", matchId=mid))
+                    if o:
+                        odds[code][mid] = {"d": d, "h": e[2] if len(e) > 2 else "", "a": e[3] if len(e) > 3 else "",
+                                           "t": now.strftime("%Y-%m-%dT%H:%M"), "o": o}
+                    if pri != 1 and mid not in L["odds_done"]:
+                        L["odds_done"].append(mid)  # spelade matcher hämtas bara en gång
+            except RuntimeError as ex:
+                fails = L.setdefault("fail", {})
+                fails[kind + mid] = fails.get(kind + mid, 0) + 1
+                if fails[kind + mid] >= 3:
+                    (L["done"] if kind == "box" else L["odds_done"]).append(mid)
+                if len(log) < 60:
+                    log.append(f"{code} {kind} {mid}: {ex}")
     except OutOfBudget:
         log.append("Dagens anropskvot är slut, fortsätter nästa körning.")
     finally:
@@ -422,18 +489,23 @@ def main():
             raw = raws[code] if code in raws else load(f"raw-{code}.json", [])
             save(f"raw-{code}.json", raw)
             save(f"{code}.json", aggregate(code, raw))
+            if code in odds:
+                save(f"odds-{code}.json", odds[code])
         left = {c: sum(1 for m, e in L["seen"].items() if e[1] and m not in set(L["done"]))
                 for c, L in state.get("leagues", {}).items()}
+        oleft = {c: sum(1 for m, e in L["seen"].items() if e[1] and m not in set(L.get("odds_done", [])))
+                 for c, L in state.get("leagues", {}).items()}
         state["updated"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
         state["calls"] = calls
         state["budget"] = {"day": today.isoformat(), "used": calls}
         save("state.json", state)
         save("index.json", {"updated": state["updated"], "season": season,
-                            "leagues": {c: {"done": len(L["done"]), "left": left.get(c, 0)}
+                            "leagues": {c: {"done": len(L["done"]), "left": left.get(c, 0),
+                                            "odds": len(L.get("odds_done", [])), "odds_left": oleft.get(c, 0)}
                                         for c, L in state.get("leagues", {}).items()}})
         for line in log:
             print(line)
-        print(f"Anrop: {calls}. Kvar att hämta: {left}")
+        print(f"Anrop i dag: {calls}. Kvar box score: {sum(left.values())}, odds: {sum(oleft.values())}")
 
 
 if __name__ == "__main__":
