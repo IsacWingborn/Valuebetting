@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-13T18:09:48Z",
+ "updated": "2026-12-13T20:33:02Z",
  "matches": 2823,
  "ll_uniform": 1.0986,
  "ll_market": 0.9764,
@@ -78,7 +78,7 @@
  },
  "cards35": {
   "n": 2213,
-  "brier_model": 0.229,
+  "brier_model": 0.2286,
   "brier_base": 0.2313,
   "actual": 0.608
  }
