@@ -276,7 +276,7 @@ async function boot(){
  }catch(e){say('Kunde inte hämta den automatiska datan. Du kan dra in filer själv nedan.')}
  const up=ST.get('vb.lg',{});for(const[k,v]of Object.entries(up)){const a=DB.lg[k];const last=x=>x?.m?.map(m=>m.d).sort().pop()||'';if(!a||last(v)>last(a))DB.lg[k]=v}
  const uf=ST.get('vb.fx',null);if(uf&&!DB.fx.length)DB.fx=uf;
- if(!ST.get('vb.sel',null)){const f=DB.fx.filter(f=>f.d>=TODAY&&DB.lg[f.div]).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1)[0];if(f){S.lg=f.div;S.h=f.h;S.a=f.a}}
+ if(!ST.get('vb.sel',null)){const up=DB.fx.filter(f=>f.d>=TODAY&&DB.lg[f.div]).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1);const f=up.find(f=>/^E[0-3]$/.test(f.div))||up[0];if(f){S.lg=f.div;S.h=f.h;S.a=f.a}}
  render();
 }
 const save=()=>{const up={};for(const[k,v]of Object.entries(DB.lg))if(v.src!==AUTO)up[k]=v;const ok=ST.set('vb.lg',up)&&ST.set('vb.fx',DB.fx);if(!ok)say('Datan visas nu, men webbläsaren kunde inte spara den till nästa gång.')};
