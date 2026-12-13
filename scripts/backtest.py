@@ -22,6 +22,9 @@ D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "data
 K_GOALS, K_CORNERS = 4, 40  # samma krympning som sidan använder
 
 
+DERBIES = {frozenset(p) for p in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "derbies.json"), encoding="utf-8"))}
+
+
 def mean(v):
     v = [x for x in v if x is not None]
     return sum(v) / len(v) if v else None
@@ -120,9 +123,46 @@ def goal_model(codes):
     return res
 
 
+def nb_over(mu, line, disp):
+    """Chans för över linan med negativ binomial (varians = disp × medel)."""
+    if disp <= 1:
+        return over(mu, line)
+    r = mu / (disp - 1)
+    q = r / (r + mu)
+    p = q ** r
+    s = 0.0
+    for k in range(int(line) + 1):
+        s += p
+        p *= (k + r) / (k + 1) * (1 - q)
+    return 1 - s
+
+
+def side_model(codes):
+    """Samma veckovisa framåttest för hörnor och kort med lagstyrkemodellen."""
+    res = {}
+    for code in codes:
+        M = RT.load(code)
+        for kind, par in RT.SIDE.items():
+            S = RT.side_matches(M, kind)
+            if len(S) < 300:
+                continue
+            L = RT.League(S, {k: v for k, v in par.items() if k != "disp"}, code=code)
+            s = L.seasons[-1]
+            idx = np.where(L.season == s)[0]
+            wk = (L.day[idx] - 3) // 7
+            for w in np.unique(wk):
+                x = L.fit(int(w * 7 + 3), s)
+                for k in idx[wk == w]:
+                    m = S[k]
+                    lh, la = L.lam(x, L.hi[k], L.ai[k])
+                    res.setdefault((code, m["d"], m["h"], m["a"]), {})[kind] = (lh + la, par["disp"])
+    return res
+
+
 def main():
     idx = json.load(open(os.path.join(D, "index.json"), encoding="utf-8"))
     G = goal_model([x["code"] for x in idx["leagues"]])
+    SD = side_model([x["code"] for x in idx["leagues"]])
     rows = []
     for x in idx["leagues"]:
         j = json.load(open(os.path.join(D, x["code"] + ".json"), encoding="utf-8"))
@@ -136,6 +176,12 @@ def main():
             if not pr or not g:
                 continue
             pr.update(g)
+            sd = SD.get((x["code"], m["d"], m["h"], m["a"]), {})
+            if "corners" in sd and "c95" in pr:
+                pr["c95"] = nb_over(sd["corners"][0], 9.5, sd["corners"][1])
+            if "cards" in sd and "k35" in pr:
+                mu = sd["cards"][0] * (RT.DERBY_CARDS if frozenset((m["h"], m["a"])) in DERBIES else 1)
+                pr["k35"] = nb_over(mu, 3.5, sd["cards"][1])
             rows.append({"pr": pr, "mk": power([m["oh"], m["od"], m["oa"]]),
                          "odds": [m["oh"], m["od"], m["oa"]], "res": 0 if m["hg"] > m["ag"] else 1 if m["hg"] == m["ag"] else 2,
                          "goals": m["hg"] + m["ag"], "oo": m["oo"], "ou": m["ou"],

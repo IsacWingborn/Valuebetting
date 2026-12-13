@@ -293,6 +293,10 @@ dialog form{display:grid;gap:10px}dialog label{display:grid;gap:4px;font-size:14
 dialog input,dialog textarea{width:100%;font:inherit;font-size:16px}
 dialog textarea{min-height:70px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px}
 dialog h3{font-size:26px}
+button.pp{background:none;border:0;padding:2px 4px;font:inherit;color:inherit;text-decoration:underline dotted;cursor:pointer}
+button.pp.hot{color:var(--acc,#b8860b);font-weight:600}
+small.flag{display:block;color:#b5452f;font-size:12px}
+.note.warn{color:#b5452f}
 </style>
 <section class="band" id="spel" data-view="spel">
  <div class="wrap">
@@ -306,6 +310,7 @@ dialog h3{font-size:26px}
    <div class="flt"><button id="b-new" class="pri">+ Eget spel</button><button id="b-exp">Exportera CSV</button></div>
   </div>
   <div class="scroll"><table class="stack" id="b-tab"></table></div>
+  <div id="b-props"></div>
  </div>
 </section>
 <style>
@@ -388,13 +393,13 @@ footer li{margin-bottom:6px}
    <li>Mål och 1X2 kommer från en lagstyrkemodell (Dixon-Coles) som byggs om varje natt på upp till tre års matcher. Nyare matcher väger mer: en match från för åtta månader sedan väger hälften så mycket som en från i går. Varje lag får en anfalls- och en försvarsstyrka, och motståndarnas styrka räknas in.</li>
    <li>Modellen räknar på ett mått som blandar riktiga mål och skott på mål till hälften var, eftersom skott på mål säger mer om ett lags nivå än enstaka mål. Nedflyttade lag börjar något över ligasnittet och uppflyttade något under.</li>
    <li>Inställningarna valdes på säsongen 2024/25 och kontrollerades sedan på 2025/26 och den här säsongen, så att de inte bara passar en säsong.</li>
-   <li>Hörnor och kort räknas på den här säsongens matcher. Hemmalaget räknas på sina hemmamatcher och bortalaget på sina bortamatcher, jämfört med ligans snitt.</li>
+   <li>För lag som saknas i lagstyrkemodellen räknas hörnor och kort på den här säsongens matcher: hemmalaget på sina hemmamatcher och bortalaget på sina bortamatcher, jämfört med ligans snitt.</li>
    <li>Förväntade mål, hörnor och kort fördelas med Poisson. Det är en förenklad modell. Hörnor och kort varierar oftast mer än Poisson antar, så modellen kan underskatta chansen för väldigt höga och låga utfall.</li>
    <li>Kort är gula plus röda. Om domaren för matchen är känd justeras korten efter domarens snitt i ligan.</li>
    <li>Värde = rättvis chans × ditt odds − 1. Rättvist odds = 1 / rättvis chans. Marknadens chans räknas från snittoddsen med power-metoden, som tar bort spelbolagens marginal.</li>
    <li>Även den nya modellen är något mindre träffsäker än spelbolagens stängningsodds. Bakåttestet visade också att en blandning av modell och odds inte blev bättre än oddsen ensamma. Därför räknas rättvist odds från marknaden när det finns. Modellen är mest användbar för hörnor och kort, där det inte finns odds i datan, och som stöd när du läser matchen. Den stora fördelen i Stryktipset kommer från att jämföra oddsens chans med strecken.</li>
-   <li>Hörnor och kort vägs mot ligasnittet som om laget hade spelat 40 extra genomsnittliga matcher, eftersom bakåttestet visade att lagens egna hörnsiffror varierar mycket.</li>
-   <li>Spelarstatistik, som målskyttar, skott per spelare och kort per spelare, finns inte i den här datakällan. Det kräver ett betalt API.</li>
+   <li>Hörnor och kort räknas med samma lagstyrkemodell som målen, på upp till tre säsonger. Hörnorna blandas med lagens skott. Båda varierar mer än Poisson, så sidan använder negativ binomial. I bakåttestet slog kortmodellen ligasnittet med drygt 1 %, hörnmodellen bara knappt. Derbyn gav cirka 20 % fler kort än väntat, och det räknas in.</li>
+   <li>Spelarprops kommer från Highlightly: per 90 minuter, krympt mot snittet för positionen, gånger förväntade minuter. Skott justeras för hur mycket motståndaren släpper till och för hemma eller borta. Kort väger ihop spelarens gula kort och fouls med domaren, derby och motståndarnas dribblingar eller dragna frisparkar. När startelvan är släppt används den.</li>
   </ul>
   <p class="note">Data: <a href="https://www.football-data.co.uk/" style="color:inherit">football-data.co.uk</a>, hämtad automatiskt två gånger per dygn. Modellen ger ingen garanti, och spel om pengar kan bli ett problem. Hjälp finns på <a href="https://www.stodlinjen.se/" style="color:inherit">stodlinjen.se</a>.</p>
  </div>
@@ -513,19 +518,27 @@ function model(c,H,A,n,b,ref){
  const hm=games(c,H,'h',n),am=games(c,A,'a',n);
  const lh=mu.hg*str(hm.map(m=>bl(m.hg,m.hx,b)),mu.hg)*str(am.map(m=>bl(m.hg,m.hx,b)),mu.hg);
  const la=mu.ag*str(am.map(m=>bl(m.ag,m.ax,b)),mu.ag)*str(hm.map(m=>bl(m.ag,m.ax,b)),mu.ag);
- const ch=mu.hc==null?null:mu.hc*str(hm.map(m=>m.hc),mu.hc,KC)*str(am.map(m=>m.hc),mu.hc,KC);
- const ca=mu.ac==null?null:mu.ac*str(am.map(m=>m.ac),mu.ac,KC)*str(hm.map(m=>m.ac),mu.ac,KC);
+ let ch=mu.hc==null?null:mu.hc*str(hm.map(m=>m.hc),mu.hc,KC)*str(am.map(m=>m.hc),mu.hc,KC);
+ let ca=mu.ac==null?null:mu.ac*str(am.map(m=>m.ac),mu.ac,KC)*str(hm.map(m=>m.ac),mu.ac,KC);
  let kh=mu.hk==null?null:mu.hk*str(hm.map(m=>add(m.hy,m.hr)),mu.hk,KC)*str(am.map(m=>add(m.hy,m.hr)),mu.hk,KC);
  let ka=mu.ak==null?null:mu.ak*str(am.map(m=>add(m.ay,m.ar)),mu.ak,KC)*str(hm.map(m=>add(m.ay,m.ar)),mu.ak,KC);
+ // Hörnor och kort från flera säsonger när båda lagen finns i lagstyrkemodellen.
+ const gC=RT?.leagues?.[c]?.corners,gK=RT?.leagues?.[c]?.cards;let cd=1,kd=1;
+ if(gC?.t?.[H]&&gC.t[A]){ch=Math.exp(gC.c+gC.h+gC.t[H][0]+gC.t[A][1]);ca=Math.exp(gC.c+gC.t[A][0]+gC.t[H][1]);cd=gC.disp||1}
+ if(gK?.t?.[H]&&gK.t[A]){kh=Math.exp(gK.c+gK.h+gK.t[H][0]+gK.t[A][1]);ka=Math.exp(gK.c+gK.t[A][0]+gK.t[H][1]);kd=gK.disp||1}
+ const derby=isDerby(H,A);if(derby&&kh!=null){const f=RT?.derby_cards||1.18;kh*=f;ka*=f}
  const rm=ref?M.filter(m=>m.ref===ref):[];let rf=1,ravg=null;
  if(rm.length&&kh!=null){const tot=rm.map(m=>add(add(m.hy,m.hr),add(m.ay,m.ar)));ravg=meanOf(tot,x=>x);rf=str(tot,mu.hk+mu.ak,10);kh*=rf;ka*=rf}
  // Mål: lagstyrkemodellen från flera säsonger när båda lagen finns i den.
  const g=RT?.leagues?.[c],th=g?.t?.[H],ta=g?.t?.[A];let lh2=lh,la2=la,rho=0,src='säsong';
  if(th&&ta){lh2=Math.exp(g.c+g.h+th[0]+ta[1]);la2=Math.exp(g.c+ta[0]+th[1]);rho=g.rho;src='flera säsonger'}
- return{lh:lh2,la:la2,rho,src,ch,ca,kh,ka,rf,ravg,rn:rm.length,nh:hm.length,na:am.length,mu};
+ return{lh:lh2,la:la2,rho,src,cd,kd,derby,ch,ca,kh,ka,rf,ravg,rn:rm.length,nh:hm.length,na:am.length,mu};
 }
 const pmf=(l,max)=>{const p=[Math.exp(-l)];for(let k=1;k<=max;k++)p.push(p[k-1]*l/k);return p};
-const over=(l,line)=>{if(l==null)return null;const p=pmf(l,60);let s=0;for(let k=0;k<=Math.floor(line);k++)s+=p[k];return 1-s};
+// Över en lina. disp>1 ger negativ binomial: hörnor och kort varierar mer än Poisson (cirka 15–20 %).
+const over=(l,line,disp=1)=>{if(l==null)return null;let s=0;
+ if(disp>1){const r=l/(disp-1),q=r/(r+l);let p=Math.pow(q,r);for(let k=0;k<=Math.floor(line);k++){s+=p;p*=(k+r)/(k+1)*(1-q)}return 1-s}
+ const p=pmf(l,60);for(let k=0;k<=Math.floor(line);k++)s+=p[k];return 1-s};
 function probs(R){
  const a=pmf(R.lh,12),b=pmf(R.la,12),r=R.rho||0;let p1=0,px=0,p2=0,o15=0,o25=0,o35=0,bt=0;
  // Dixon-Coles: justerar chansen för 0–0, 1–0, 0–1 och 1–1.
@@ -533,7 +546,7 @@ function probs(R){
  let tot=0;for(let i=0;i<=12;i++)for(let j=0;j<=12;j++)tot+=a[i]*b[j]*tau(i,j);
  for(let i=0;i<=12;i++)for(let j=0;j<=12;j++){const p=a[i]*b[j]*tau(i,j)/tot;if(i>j)p1+=p;else if(i===j)px+=p;else p2+=p;const t=i+j;if(t>1.5)o15+=p;if(t>2.5)o25+=p;if(t>3.5)o35+=p;if(i&&j)bt+=p}
  const ct=R.ch==null||R.ca==null?null:R.ch+R.ca,kt=R.kh==null||R.ka==null?null:R.kh+R.ka;
- return{p1,px,p2,o15,o25,o35,bt,ct,kt,c:l=>over(ct,l),k:l=>over(kt,l)};
+ return{p1,px,p2,o15,o25,o35,bt,ct,kt,c:l=>over(ct,l,R.cd),k:l=>over(kt,l,R.kd)};
 }
 const MK=[['1','1 · hemmaseger',p=>p.p1,'oh'],['X','X · oavgjort',p=>p.px,'od'],['2','2 · bortaseger',p=>p.p2,'oa'],['O15','Över 1,5 mål',p=>p.o15],['O25','Över 2,5 mål',p=>p.o25,'oo'],['U25','Under 2,5 mål',p=>1-p.o25,'ou'],['O35','Över 3,5 mål',p=>p.o35],['BT','Båda lagen gör mål',p=>p.bt],['NBT','Båda gör inte mål',p=>1-p.bt],['C85','Över 8,5 hörnor',p=>p.c(8.5)],['C95','Över 9,5 hörnor',p=>p.c(9.5)],['C105','Över 10,5 hörnor',p=>p.c(10.5)],['C115','Över 11,5 hörnor',p=>p.c(11.5)],['K35','Över 3,5 kort',p=>p.k(3.5)],['K45','Över 4,5 kort',p=>p.k(4.5)],['K55','Över 5,5 kort',p=>p.k(5.5)]];
 
@@ -633,24 +646,108 @@ async function loadPl(code){
  return PL[code];
 }
 const POS={G:'MV',D:'B',M:'MF',F:'A'};
+/* ---------- Spelarprops ----------
+   Byggs på varje spelares matcher i Highlightly-datan (raw-filerna):
+   per 90 minuter, krympt mot snittet för positionen (som om spelaren hade 450 extra
+   genomsnittliga minuter), gånger förväntade minuter och justerat för motståndaren,
+   hemma/borta, domaren, derby och startelvan när den är släppt. */
+const RAWC=["m","d","team","pid","name","pos","min","sub","g","sot","sh","yc","rc","xg","xa","fo","fd","dr","tk","kp","home"];
+const RAW={},RAWP={};let LU=null;
+async function loadRaw(code){
+ // Samma hämtning delas av alla som frågar samtidigt.
+ RAWP[code]??=fetch('data/players/raw-'+encodeURIComponent(code)+'.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null)
+  .then(j=>RAW[code]=j?j.map(r=>{const o={};RAWC.forEach((k,i)=>{if(i<r.length)o[k]=r[i]});o.c=(o.yc||0)+(o.rc||0);if(r.length<RAWC.length){o.xg=o.fo=o.fd=o.dr=undefined}return o}):null);
+ return RAWP[code]}
+async function loadLU(){if(LU)return LU;LU=await fetch('data/players/lineups.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));return LU}
+// Derbyn (football-data-namn). Bakåttestet gav cirka 20 % fler kort i dessa matcher.
+const DERBY=[["Arsenal","Tottenham"],["Arsenal","Chelsea"],["Chelsea","Tottenham"],["Liverpool","Everton"],["Man United","Man City"],["Man United","Liverpool"],["Newcastle","Sunderland"],["Aston Villa","Birmingham"],["West Ham","Tottenham"],["West Ham","Millwall"],["Crystal Palace","Brighton"],["Wolves","West Brom"],["Nott'm Forest","Derby"],["Southampton","Portsmouth"],["Sheffield United","Sheffield Weds"],["Leeds","Man United"],["Ipswich","Norwich"],["Cardiff","Swansea"],["Bristol City","Bristol Rvs"],["Celtic","Rangers"],["Hearts","Hibernian"],["Dundee","Dundee United"],["Real Madrid","Barcelona"],["Real Madrid","Ath Madrid"],["Barcelona","Espanol"],["Sevilla","Betis"],["Inter","Milan"],["Roma","Lazio"],["Juventus","Torino"],["Juventus","Inter"],["Genoa","Sampdoria"],["Dortmund","Schalke 04"],["Bayern Munich","Dortmund"],["Hamburg","St Pauli"],["Galatasaray","Fenerbahce"],["Galatasaray","Besiktas"],["Fenerbahce","Besiktas"],["Olympiakos","Panathinaikos"],["AEK","Panathinaikos"],["Olympiakos","AEK"],["PAOK","Aris"],["Ajax","Feyenoord"],["Ajax","PSV Eindhoven"],["Feyenoord","PSV Eindhoven"],["Benfica","Sp Lisbon"],["Benfica","Porto"],["Porto","Sp Lisbon"],["Marseille","Paris SG"],["Lyon","St Etienne"],["Nice","Monaco"],["Club Brugge","Anderlecht"],["Standard","Anderlecht"],["Club Brugge","Cercle Brugge"],["Antwerp","Beerschot VA"]];
+const isDerby=(h,a)=>DERBY.some(([x,y])=>(x===h&&y===a)||(x===a&&y===h));
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const PK=['sot','sh','g','xg','fo','fd','c'];
+function plLeague(X){
+ const pos={};
+ for(const r of X){if(!(r.min>0))continue;const P=pos[r.pos||'M']??={};for(const k of PK){if(r[k]==null)continue;const a=P[k]??=[0,0];a[0]+=r[k];a[1]+=r.min}}
+ const avg=(p,k)=>{const a=pos[p]?.[k]?.[1]?pos[p][k]:pos.M?.[k];return a&&a[1]?a[0]/a[1]*90:0};
+ const TM={};
+ for(const r of X){const t=TM[r.m+'|'+r.team]??={m:r.m,d:r.d,team:r.team,sot:0,fd:0,dr:0,xg:0,nw:0,g:0};t.sot+=r.sot||0;t.g+=r.g||0;
+  if(r.xg!==undefined){t.nw=1;t.fd+=r.fd||0;t.xg+=r.xg||0;if(r.pos==='F'||r.pos==='M')t.dr+=r.dr||0}}
+ const byM={};for(const t of Object.values(TM))(byM[t.m]??=[]).push(t);
+ const team={};
+ for(const ts of Object.values(byM)){if(ts.length!==2)continue;for(const[x,y]of[[ts[0],ts[1]],[ts[1],ts[0]]]){
+  const T=team[x.team]??={n:0,nw:0,sotA:0,gF:0,fdF:0,drF:0,xgF:0,ms:[]};T.n++;T.sotA+=y.sot;T.gF+=x.g;
+  if(x.nw){T.nw++;T.fdF+=x.fd;T.drF+=x.dr;T.xgF+=x.xg}T.ms.push({m:x.m,d:x.d})}}
+ for(const T of Object.values(team))T.ms.sort((p,q)=>p.d<q.d?-1:1);
+ const L=Object.values(team),sum=k=>L.reduce((s,T)=>s+T[k],0),n=sum('n')||1,nw=sum('nw')||1;
+ let fo=0,c=0;for(const r of X)if(r.fo!==undefined){fo+=r.fo||0;c+=r.c}
+ return{avg,team,lg:{sotA:sum('sotA')/n,fdF:sum('fdF')/nw,drF:sum('drF')/nw},cpf:fo?c/fo:0.12,fresh:sum('nw')>0}
+}
+function plTeam(X,tn,LG){
+ const T=LG.team[tn];if(!T)return null;const ms=T.ms.map(x=>x.m),last=ms[ms.length-1],rec5=ms.slice(-5),rec8=ms.slice(-8);
+ const P={};
+ for(const r of X){if(r.team!==tn)continue;const id=r.pid??r.name;
+  const p=P[id]??={pid:r.pid,name:r.name,pos:r.pos,min:0,apps:0,starts:0,smin:0,s:{},mm:{},yc:0,rcLast:0,ycLast:0,ms:new Set(),st:new Set()};
+  if(r.pos)p.pos=r.pos;p.yc+=r.yc||0;if(r.m===last){p.rcLast=r.rc||0;p.ycLast=r.yc||0}
+  if(!(r.min>0))continue;p.apps++;p.min+=r.min;p.ms.add(r.m);if(!r.sub){p.starts++;p.smin+=r.min;p.st.add(r.m)}
+  for(const k of PK){if(r[k]==null)continue;p.s[k]=(p.s[k]||0)+r[k];p.mm[k]=(p.mm[k]||0)+r.min}}
+ // Mål och xG krymps hårdare (900 minuter) eftersom de är mer slumpmässiga än skott och fouls.
+ for(const p of Object.values(P)){p.r={};for(const k of PK){const K=k==='g'||k==='xg'?900:450,a=LG.avg(p.pos,k);p.r[k]=((p.s[k]||0)+a*K/90)/((p.mm[k]||0)+K)*90}
+  p.rec5=rec5.filter(m=>p.st.has(m)).length;p.reg=rec8.filter(m=>p.st.has(m)).length/Math.max(1,rec8.length);
+  p.recent=rec8.some(m=>p.ms.has(m));p.startMin=(p.smin+82*3)/(p.starts+3);
+  p.subMin=p.apps>p.starts?(p.min-p.smin)/(p.apps-p.starts):18;p.playedLast=p.ms.has(last)}
+ return{T,P:Object.values(P)}
+}
+function findLU(H,A,d){if(!LU)return null;for(const v of Object.values(LU)){if(d&&v.d!==d)continue;if(matchTeam(H,[v.h])&&matchTeam(A,[v.a]))return v}return null}
+const PMK={goal:'gör mål',sot1:'1+ skott på mål',sot2:'2+ skott på mål',sh2:'2+ skott',card:'får kort'};
+const PRES={goal:r=>r.g>=1,sot1:r=>r.sot>=1,sot2:r=>r.sot>=2,sh2:r=>r.sh>=2,card:r=>r.c>=1};
+let PLV=[];
 async function renderPl(){
- const box=$('#pl'),code=S.lg;const d=await loadPl(code);
+ const box=$('#pl'),code=S.lg;const[X]=await Promise.all([loadRaw(code),loadLU(),loadPl(code)]);
  if(code!==S.lg)return;
- if(!d||!d.rows.length){const st=PLI.st?.leagues?.[code];box.innerHTML='<p class="note">'+(st?'Spelarstatistiken samlas in. '+st.done+' matcher klara, '+st.left+' kvar.':'Ingen spelarstatistik för '+esc(DB.lg[code]?.name||code)+' än. Den samlas in varje natt för ligorna i scripts/fetch_players.py när Highlightly-nyckeln är inlagd.')+'</p>';return}
- const names=Object.keys(d.teams);
- const side=(team,lam)=>{const tn=matchTeam(team,names);if(!tn)return'<div><h3>'+esc(team)+'</h3><p class="note">Hittade inte laget i spelardatan.</p></div>';
-  const T=d.teams[tn];const tg=T.n?T.g/T.n:null;const adj=tg?Math.min(1.6,Math.max(0.6,lam/tg)):1;
-  const lastT=d.rows.filter(r=>r.team===tn).map(r=>r.last).sort().pop()||'';
-  const cut=(()=>{const[y,m,dd]=lastT.split('-').map(Number);if(!y)return'';const x=new Date(y,m-1,dd-35);return ymd(x)})();
-  const rows=d.rows.filter(r=>r.team===tn&&r.pos!=='G'&&r.apps>0&&r.min>=45&&r.last>=cut).map(r=>{
-   const cw=T.g+0.3*T.sot;const share=cw?Math.min(0.6,(r.g+0.3*r.sot)/cw*(T.n/r.apps)):0;
-   const pg=1-Math.exp(-lam*share);const xs=r.sot/r.apps*adj;const xk=r.yc/r.apps*(R.rf||1);
-   return{...r,pg,s1:1-Math.exp(-xs),s2:1-Math.exp(-xs)*(1+xs),pk:1-Math.exp(-xk),mpa:r.min/r.apps}}).sort((a,b)=>b.pg-a.pg);
-  const id='pl-'+(team===S.h?'h':'a');
-  const tr=(r,i)=>'<tr'+(i>=10?' data-x hidden':'')+'><td class="p">'+esc(r.name)+'</td><td>'+(POS[r.pos]||'')+'</td><td>'+r.apps+' ('+r.starts+')</td><td>'+Math.round(r.mpa)+'</td><td>'+r.g+'</td><td>'+(r.pg>=0.3?'<span class="hot">'+pc(r.pg)+'</span>':pc(r.pg))+'</td><td>'+(r.pg>0.005?f1(1/r.pg,2):'–')+'</td><td>'+f1(r.sot/r.apps,2)+'</td><td>'+pc(r.s1)+'</td><td>'+pc(r.s2)+'</td><td>'+r.yc+(r.rc?' + '+r.rc+' röda':'')+'</td><td>'+pc(r.pk)+'</td></tr>';
-  return'<div><h3>'+esc(team)+'</h3><p class="note">'+T.n+' matcher i spelardatan · lagets förväntade mål '+f1(lam,2)+'</p><div class="scroll"><table id="'+id+'"><thead><tr><th>Spelare</th><th>Pos</th><th>Matcher (start)</th><th>Min/match</th><th>Mål</th><th>Målchans</th><th>Rättvist odds</th><th>Skott på mål/match</th><th>1+ på mål</th><th>2+ på mål</th><th>Gula</th><th>Kortchans</th></tr></thead><tbody>'+rows.map(tr).join('')+'</tbody></table></div>'+(rows.length>10?'<button class="ghost more" data-t="'+id+'">Visa alla '+rows.length+' spelare</button>':'')+'</div>'};
- box.innerHTML=side(S.h,R.lh)+side(S.a,R.la)+'<p class="note">Senast uppdaterad '+esc(PLI.st?.updated?new Date(PLI.st.updated).toLocaleDateString('sv-SE'):'')+'. Målvakter och spelare som inte spelat de senaste fem veckorna visas inte. Kortchansen är justerad för domaren.</p>';
- box.onclick=e=>{const b=e.target.closest('button[data-t]');if(!b)return;document.querySelectorAll('#'+b.dataset.t+' tr[data-x]').forEach(t=>t.hidden=false);b.remove()};
+ if(!X||!X.length){const st=PLI.st?.leagues?.[code];box.innerHTML='<p class="note">'+(st?'Spelarstatistiken samlas in. '+st.done+' matcher klara, '+st.left+' kvar.':'Ingen spelarstatistik för '+esc(DB.lg[code]?.name||code)+' än. Den samlas in varje natt för ligorna i scripts/fetch_players.py.')+'</p>';return}
+ const LG=plLeague(X),names=Object.keys(LG.team),fx=curFx(),lu=findLU(S.h,S.a,fx?.d),der=isDerby(S.h,S.a),M=DB.lg[code].m;
+ const hs=meanOf(M,m=>m.hst),as=meanOf(M,m=>m.ast),hk=meanOf(M,m=>m.hy),ak=meanOf(M,m=>m.ay);
+ PLV=[];
+ const side=(team,opp,lam,home,L)=>{
+  const tn=matchTeam(team,names),on=matchTeam(opp,names);
+  if(!tn)return'<div><h3>'+esc(team)+'</h3><p class="note">Hittade inte laget i spelardatan.</p></div>';
+  const D=plTeam(X,tn,LG),O=LG.team[on],k=6,sh=(v,n,a)=>a?((v+k*a)/(n+k))/a:1;
+  const fSot=O?clamp(sh(O.sotA,O.n,LG.lg.sotA),0.7,1.4):1,fFd=O&&LG.fresh?clamp(sh(O.fdF,O.nw,LG.lg.fdF),0.75,1.35):1,fDr=O&&LG.fresh?clamp(sh(O.drF,O.nw,LG.lg.drF),0.75,1.35):1;
+  const venS=hs&&as?(home?hs:as)/((hs+as)/2):1,venC=hk&&ak?(home?hk:ak)/((hk+ak)/2):1,refF=R.rf||1,derF=der?(RT?.derby_cards||1.18):1;
+  const xi=L?new Set(L.xi.map(p=>String(p[0]))):null,xin=L?new Set(L.xi.map(p=>p[1])):null,bn=L?new Set(L.subs.map(p=>String(p[0]))):null,bnn=L?new Set(L.subs.map(p=>p[1])):null;
+  const status=p=>!L?null:xi.has(String(p.pid))||xin.has(p.name)?'start':bn.has(String(p.pid))||bnn.has(p.name)?'bänk':'ute';
+  let fTeam=1,tnote='';
+  if(L){const val=p=>p.r.sot*p.startMin/90,typ=[...D.P].sort((a,b)=>b.reg-a.reg||b.min-a.min).slice(0,11),inn=D.P.filter(p=>status(p)==='start');
+   const now=inn.reduce((s,p)=>s+val(p),0)+Math.max(0,11-inn.length)*LG.avg('M','sot')*0.8,was=typ.reduce((s,p)=>s+val(p),0);
+   fTeam=was?clamp(Math.sqrt(now/was),0.85,1.12):1;tnote='Startelvan är släppt'+(L.form?' ('+esc(L.form)+')':'')+'. Anfallskraft jämfört med ordinarie elva: '+(fTeam>=1?'+':'')+f1((fTeam-1)*100,0)+' %.'}
+  const miss=D.P.filter(p=>p.reg>=0.6&&(L?status(p)!=='start':!p.playedLast)).map(p=>p.name);
+  const txg=D.T.nw?D.T.xgF/D.T.nw:null,tg=D.T.n?D.T.gF/D.T.n:null,games=M.filter(m=>m.h===team||m.a===team).length,full=D.T.n>=games;
+  const rows=D.P.filter(p=>p.pos!=='G'&&(L?status(p)!=='ute':p.reg>0)).map(p=>{
+   const st=status(p),mins=st==='bänk'?Math.min(30,p.subMin)*0.6:p.startMin,t=mins/90;
+   const lS=p.r.sot*t*fSot*venS*fTeam,lSh=p.r.sh*t*fSot*venS*fTeam;
+   const sh90=txg&&p.r.xg!=null?(0.7*p.r.xg+0.3*p.r.g)/(0.7*txg+0.3*(tg||txg)):tg?(0.6*p.r.g+0.4*p.r.sot*0.3)/tg:0;
+   const lG=lam*clamp(sh90,0,0.55)*t*fTeam;
+   const lC=(0.5*p.r.c+0.5*p.r.fo*LG.cpf)*t*refF*venC*derF*(p.pos==='D'?fDr:fFd);
+   const flags=[];
+   if(p.rcLast)flags.push('Rött kort senast, trolig avstängning');
+   if(full&&p.ycLast&&[5,10,15].includes(p.yc))flags.push('Gult kort nr '+p.yc+' senast, kolla avstängning');
+   if(!L&&p.reg>=0.6&&!p.playedLast)flags.push('Spelade inte senast');
+   if(st==='bänk')flags.push('Börjar på bänken');
+   const pr={goal:1-Math.exp(-lG),sot1:1-Math.exp(-lS),sot2:1-Math.exp(-lS)*(1+lS),sh2:1-Math.exp(-lSh)*(1+lSh),card:1-Math.exp(-lC)};
+   return{p,st,pr,flags}}).sort((a,b)=>(a.st==='bänk')-(b.st==='bänk')||b.pr.sot1-a.pr.sot1);
+  const id='pl-'+(home?'h':'a');
+  const cell=(r,k)=>{const i=PLV.push({pid:r.p.pid,name:r.p.name,team:tn,m:k,p:r.pr[k]})-1;const v=r.pr[k];return'<td><button class="pp'+(v>=0.5&&k!=='card'||k==='card'&&v>=0.3?' hot':'')+'" data-pp="'+i+'">'+pc(v)+'</button></td>'};
+  const tr=(r,i)=>'<tr'+(i>=12?' data-x hidden':'')+'><td class="p">'+esc(r.p.name)+(r.flags.length?'<small class="flag">'+esc(r.flags.join(' · '))+'</small>':'')+'</td><td>'+(POS[r.p.pos]||'')+'</td><td>'+(L?(r.st==='start'?'Start':'Bänk'):r.p.rec5+' av 5')+'</td>'+['goal','sot1','sot2','sh2','card'].map(k=>cell(r,k)).join('')+'</tr>';
+  return'<div><h3>'+esc(team)+'</h3><p class="note">'+D.T.n+' matcher i spelardatan · lagets förväntade mål '+f1(lam,2)+(O?' · motståndaren släpper till '+(fSot>=1?'+':'')+f1((fSot-1)*100,0)+' % skott på mål mot snittet':'')+'</p>'+
+   (tnote?'<p class="note">'+tnote+'</p>':'')+(miss.length?'<p class="note warn">'+(L?'Ordinarie som inte startar: ':'Ordinarie som inte spelade senast: ')+esc(miss.join(', '))+'</p>':'')+
+   '<div class="scroll"><table id="'+id+'"><thead><tr><th>Spelare</th><th>Pos</th><th>'+(L?'Elva':'Start senaste 5')+'</th><th>Gör mål</th><th>1+ på mål</th><th>2+ på mål</th><th>2+ skott</th><th>Kort</th></tr></thead><tbody>'+rows.map(tr).join('')+'</tbody></table></div>'+(rows.length>12?'<button class="ghost more" data-t="'+id+'">Visa alla '+rows.length+' spelare</button>':'')+'</div>'};
+ const luL=lu?[lu.home,lu.away]:[null,null];
+ box.innerHTML=side(S.h,S.a,R.lh,true,luL[0])+side(S.a,S.h,R.la,false,luL[1])+'<p class="note">'+
+  (lu?'Chanserna utgår från de släppta startelvorna. ':'Startelvorna är inte släppta än, så chanserna gäller om spelaren startar. De hämtas ungefär en timme före avspark. ')+
+  'Kort är justerade för domaren'+(der?', derbyt (+'+f1(((RT?.derby_cards||1.18)-1)*100,0)+' %)':'')+' och motståndarna: försvarare mot hur mycket motståndarnas anfallare dribblar, övriga mot hur många frisparkar motståndarna drar på sig. Tryck på en procentsats för att logga spelet.'+
+  (LG.fresh?'':' Fouls och dribblingar per spelare fylls på de närmaste dagarna.')+'</p>';
+ box.onclick=e=>{const b=e.target.closest('button[data-t]');if(b){document.querySelectorAll('#'+b.dataset.t+' tr[data-x]').forEach(t=>t.hidden=false);b.remove();return}
+  const q=e.target.closest('button[data-pp]');if(!q)return;const v=PLV[+q.dataset.pp];
+  openBet({mk:'P',div:S.lg,h:S.h,a:S.a,d:fx?.d||TODAY,p:v.p,pl:{pid:v.pid,name:v.name,team:v.team,m:v.m},label:v.name+' '+PMK[v.m]+' ('+S.h+' – '+S.a+')'})};
 }
 /* ---------- Stryktipset ---------- */
 const SG=['1','X','2'];
@@ -772,14 +869,31 @@ const CLOSE={'1':'oh',X:'od','2':'oa',O25:'oo',U25:'ou'};
 const profit=b=>b.status==='won'?(num(b.payout)!=null?num(b.payout):(b.stake||0)*(b.odds||0))-(b.stake||0):b.status==='lost'?-(b.stake||0):0;
 async function loadBets(){
  try{BETS=await store.list()}catch(e){BETS=[];$('#b-sum').innerHTML='<p class="note">Kunde inte läsa spelen: '+esc(e.code||e.message)+'</p>'}
- for(const b of BETS){const m=betMatch(b);if(!m)continue;const p={};
+ for(const dv of new Set(BETS.filter(b=>b.mk==='P'&&b.status==='open').map(b=>b.div)))await loadRaw(dv);
+ for(const b of BETS){if(b.mk!=='P'||b.status!=='open'||!b.pl)continue;const X=RAW[b.div];if(!X)continue;
+  const lim=(()=>{const[y,m,d]=(b.d||'').split('-').map(Number);return y?ymd(new Date(y,m-1,d+3)):''})();
+  const tm=X.filter(r=>r.team===b.pl.team&&r.d>=b.d&&r.d<=lim);if(!tm.length)continue;const mid=tm.map(r=>r.m).sort()[0];
+  const r=tm.find(r=>r.m===mid&&(r.pid!=null&&r.pid===b.pl.pid||r.name===b.pl.name));
+  const p={status:r&&r.min>0?(PRES[b.pl.m](r)?'won':'lost'):'void',auto:true};Object.assign(b,p);try{await store.upd(b.id,p)}catch(e){}}
+ for(const b of BETS){if(b.mk==='P')continue;const m=betMatch(b);if(!m)continue;const p={};
   if(b.status==='open'){const o=outcome(b.mk,m);if(o!=null){p.status=o?'won':'lost';p.auto=true}}
   if(b.close==null&&CLOSE[b.mk]&&m[CLOSE[b.mk]])p.close=m[CLOSE[b.mk]];
   if(b.score==null)p.score=m.hg+'–'+m.ag;
   if(Object.keys(p).length){Object.assign(b,p);try{await store.upd(b.id,p)}catch(e){}}}
  renderBets();
 }
+function renderProps(){
+ const P=BETS.filter(b=>b.mk==='P'&&(b.status==='won'||b.status==='lost')&&b.odds>1);
+ if(!P.length){$('#b-props').innerHTML='';return}
+ const g={};for(const b of P){const k=b.pl?.m||'?';(g[k]??=[]).push(b)}g.alla=P;
+ const row=(k,L)=>{const n=L.length,w=L.filter(b=>b.status==='won').length,eo=L.reduce((s,b)=>s+1/b.odds,0),em=L.filter(b=>b.p).reduce((s,b)=>s+b.p,0),
+  st=L.reduce((s,b)=>s+(b.stake||0),0),pr=L.reduce((s,b)=>s+profit(b),0);
+  return'<tr><td>'+(k==='alla'?'<b>Alla props</b>':esc(PMK[k]||k))+'</td><td>'+n+'</td><td>'+w+'</td><td>'+f1(eo,1)+'</td><td>'+(em?f1(em,1):'–')+'</td><td class="'+(pr>0?'won':pr<0?'lost':'')+'">'+(st?(pr>0?'+':'')+f1(pr/st*100,1)+' %':'–')+'</td></tr>'};
+ $('#b-props').innerHTML='<h3 style="margin-top:28px">Facit för spelarprops</h3><p class="note">Träffar jämfört med hur många oddsen väntade sig (summan av 1/odds). Ligger träffarna över oddsens förväntan över många spel har du hittat värde. Under 100 spel är slumpen stor.</p><div class="scroll"><table><thead><tr><th>Marknad</th><th>Spel</th><th>Träffar</th><th>Oddsen väntade</th><th>Modellen väntade</th><th>Återbäring</th></tr></thead><tbody>'+
+  Object.entries(g).filter(([k])=>k!=='alla').map(([k,L])=>row(k,L)).join('')+row('alla',P)+'</tbody></table></div>';
+}
 function renderBets(){
+ renderProps();
  const L=[...BETS].sort((a,b)=>(b.d||'').localeCompare(a.d||'')||(b.created||0)-(a.created||0));
  const done=L.filter(b=>b.status==='won'||b.status==='lost'),settled=done.concat(L.filter(b=>b.status==='void'));
  const st=done.reduce((a,b)=>a+(b.stake||0),0),pr=settled.reduce((a,b)=>a+profit(b),0);

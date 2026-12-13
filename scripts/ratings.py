@@ -156,23 +156,60 @@ def markets(M):
             "BT": M[(i > 0) & (j > 0)].sum() / s}
 
 
+# Hörnor blandas med skott (lagets skott säger mer om hörnor än hörnorna själva).
+# Kort skattas som lagets kortbenägenhet och motståndarens förmåga att dra på sig kort.
+# Parametrarna valdes i bakåttest på 2024/25 och kontrollerades på 2025/26 och 2026/27.
+SIDE = {"corners": {"half": 240.0, "beta": 0.5, "ridge": 4.0, "prom": 0.0, "rho": 0.0, "disp": 1.2},
+        "cards": {"half": 240.0, "beta": 0.0, "ridge": 15.0, "prom": 0.0, "rho": 0.0, "disp": 1.15}}
+DERBY_CARDS = 1.18  # derbyn gav cirka 20 % fler kort än väntat i bakåttestet (233 matcher)
+
+
+def side_matches(M, kind):
+    out = []
+    for m in M:
+        if kind == "corners":
+            if m.get("hc") is None or m.get("ac") is None:
+                continue
+            out.append(dict(m, hg=m["hc"], ag=m["ac"], hst=m.get("hs"), ast=m.get("as")))
+        else:
+            if m.get("hy") is None or m.get("ay") is None:
+                continue
+            out.append(dict(m, hg=m["hy"] + (m.get("hr") or 0), ag=m["ay"] + (m.get("ar") or 0), hst=None, ast=None))
+    return out
+
+
+def fit_latest(M, code, p=None):
+    L = League(M, p, code=code)
+    today = days(max(m["d"] for m in M)) + 1
+    x = L.fit(today, L.seasons[-1])
+    n = L.n
+    cur = set(L.hi[L.season == L.seasons[-1]]) | set(L.ai[L.season == L.seasons[-1]])
+    t = {L.teams[i]: [round(float(x[2 + i]), 4), round(float(x[2 + n + i]), 4)] for i in sorted(cur)}
+    return {"c": round(float(x[0]), 4), "h": round(float(x[1]), 4), "t": t}
+
+
 def latest(code):
     M = load(code)
     if not M:
         return None
+    out = {}
+    for kind, p in SIDE.items():
+        S = side_matches(M, kind)
+        if len(S) >= 300 and sum(1 for m in S if m["season"] == S[-1]["season"]) >= 20:
+            out[kind] = dict(fit_latest(S, code, {k: v for k, v in p.items() if k != "disp"}), disp=p["disp"])
     L = League(M, code=code)
     today = days(max(m["d"] for m in M)) + 1
     x = L.fit(today, L.seasons[-1])
     n = L.n
     cur = set(L.hi[L.season == L.seasons[-1]]) | set(L.ai[L.season == L.seasons[-1]])
     t = {L.teams[i]: [round(float(x[2 + i]), 4), round(float(x[2 + n + i]), 4)] for i in sorted(cur)}
-    return {"c": round(float(x[0]), 4), "h": round(float(x[1]), 4), "rho": L.p["rho"], "t": t,
-            "last": M[-1]["d"], "n": int(((L.day < today) & (L.day >= today - 365 * L.p["years"])).sum())}
+    return dict(out, c=round(float(x[0]), 4), h=round(float(x[1]), 4), rho=L.p["rho"], t=t,
+                last=M[-1]["d"], n=int(((L.day < today) & (L.day >= today - 365 * L.p["years"])).sum()))
 
 
 def main():
     from fetch_data import EXTRA, MAIN
-    out = {"params": P, "leagues": {}}
+    out = {"params": P, "side": SIDE, "derby_cards": DERBY_CARDS, "leagues": {}}
     for code in list(MAIN) + list(EXTRA):
         try:
             r = latest(code)

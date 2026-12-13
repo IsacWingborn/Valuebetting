@@ -5,7 +5,14 @@ Gratisplanen tillåter 100 anrop per dygn, så skriptet håller en kö i
 docs/data/players/state.json och hämtar lite i taget: först nya matcher,
 sedan bakåt i säsongen tills allt är inhämtat.
 
-Körs av GitHub-flödet om hemligheten HIGHLIGHTLY_KEY finns. Bara standardbiblioteket används.
+Två lägen:
+  python fetch_players.py          box score för spelade matcher (natt)
+  python fetch_players.py lineups  startelvor för matcher som börjar inom drygt en timme
+
+Anropen räknas per dygn (UTC) i state.json, så att båda lägena delar på kvoten.
+Nattkörningen lämnar kvar så många anrop som dagens startelvor behöver.
+
+Körs av GitHub-flödena om hemligheten HIGHLIGHTLY_KEY finns. Bara standardbiblioteket används.
 """
 import datetime as dt
 import json
@@ -33,9 +40,14 @@ BUDGET = int(os.environ.get("HIGHLIGHTLY_BUDGET", "95"))  # lämna lite marginal
 PAUSE = 1.3  # sekunder mellan anrop
 
 # Kolumner i rådatan per spelare och match.
-RAW_COLS = ["m", "d", "team", "pid", "name", "pos", "min", "sub", "g", "sot", "sh", "yc", "rc"]
+# xg = expected goals, xa = expected assists, fo = fouls begångna, fd = fouls dragna,
+# dr = dribblingsförsök, tk = tacklingar, kp = nyckelpassningar, home = 1 för hemmalaget.
+RAW_COLS = ["m", "d", "team", "pid", "name", "pos", "min", "sub", "g", "sot", "sh", "yc", "rc",
+            "xg", "xa", "fo", "fd", "dr", "tk", "kp", "home"]
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "data", "fixtures.json")
 
 calls = 0
+limit = BUDGET
 
 
 class OutOfBudget(Exception):
@@ -44,7 +56,7 @@ class OutOfBudget(Exception):
 
 def api(path, **params):
     global calls
-    if calls >= BUDGET:
+    if calls >= limit:
         raise OutOfBudget()
     q = {k: v for k, v in params.items() if v is not None}
     url = BASE + path + ("?" + urllib.parse.urlencode(q) if q else "")
@@ -144,10 +156,11 @@ def num(x):
     return int(x) if x.is_integer() else round(x, 2)
 
 
-def parse_box(mid, date, box):
+def parse_box(mid, date, box, home_name=None):
     rows = []
     for t in as_list(box):
         team = g(t, "team", "name", default="")
+        home = None if not home_name else int(team == home_name)
         for p in t.get("players") or []:
             st = p.get("statistics")
             rows.append([
@@ -156,6 +169,9 @@ def parse_box(mid, date, box):
                 num(stat(st, "goalsScored", "goals")), num(stat(st, "shotsOnTarget")),
                 num(stat(st, "shotsTotal", "totalShots")), num(stat(st, "cardsYellow", "yellowCards")),
                 num(stat(st, "cardsRed", "redCards")) + num(stat(st, "cardsSecondYellow")),
+                num(stat(st, "expectedGoals")), num(stat(st, "expectedAssists")),
+                num(stat(st, "fouledOthers")), num(stat(st, "fouledByOthers")),
+                num(stat(st, "dribblesTotal")), num(stat(st, "tacklesTotal")), num(stat(st, "passesKey")), home,
             ])
     return rows
 
@@ -188,6 +204,84 @@ def aggregate(code, raw):
     return {"code": code, "cols": cols, "players": rows, "teams": T}
 
 
+def seen_entry(m, now):
+    return [str(m.get("date", ""))[:10], finished(m, now), g(m, "homeTeam", "name", default=""),
+            g(m, "awayTeam", "name", default=""), str(m.get("date", ""))]
+
+
+def used_today(state, today):
+    b = state.get("budget") or {}
+    return b.get("used", 0) if b.get("day") == today.isoformat() else 0
+
+
+def todays_fixtures(today):
+    try:
+        fx = json.load(open(FIXTURES, encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [f for f in fx if f.get("div") in LEAGUES and f.get("d") == today.isoformat()]
+
+
+def kickoff(s):
+    try:
+        return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return None
+
+
+def lineups():
+    """Hämtar startelvor för matcher som börjar inom 75 minuter (eller nyss har börjat)."""
+    now = dt.datetime.now(dt.timezone.utc)
+    today = now.date()
+    state = load("state.json", {})
+    global calls, limit
+    calls, limit = used_today(state, today), BUDGET
+    days_fx = todays_fixtures(today)
+    if not days_fx:
+        print("Inga matcher i dag i ligorna med spelardata.")
+        return
+    up = state.setdefault("upcoming", {})
+    listed = state.setdefault("listed_day", {})
+    LU = load("lineups.json", {})
+    log = []
+    try:
+        for code in sorted({f["div"] for f in days_fx}):
+            L = state.get("leagues", {}).get(code)
+            if not L or not L.get("id") or listed.get(code) == today.isoformat():
+                continue
+            for m in as_list(api("/matches", leagueId=L["id"], date=today.isoformat(), season=state.get("season"))):
+                up[str(m["id"])] = {"code": code, "kick": str(m.get("date", "")), "h": g(m, "homeTeam", "name", default=""),
+                                    "a": g(m, "awayTeam", "name", default=""), "tries": 0}
+            listed[code] = today.isoformat()
+        for mid, u in sorted(up.items(), key=lambda x: x[1]["kick"]):
+            k = kickoff(u["kick"])
+            if not k or mid in LU or u["tries"] >= 3 or not (k - dt.timedelta(minutes=75) <= now <= k + dt.timedelta(minutes=20)):
+                continue
+            u["tries"] += 1
+            j = api(f"/lineups/{mid}")
+            side = lambda t: {"team": g(t, "name", default=""), "form": g(t, "formation", default=""),
+                              "xi": [[p.get("id"), p.get("name"), (p.get("position") or "")[:1]] for p in t.get("initialLineup") or [] for p in (p if isinstance(p, list) else [p])],
+                              "subs": [[p.get("id"), p.get("name"), (p.get("position") or "")[:1]] for p in t.get("substitutes") or []]}
+            h, a = side(g(j, "homeTeam", default={})), side(g(j, "awayTeam", default={}))
+            if len(h["xi"]) >= 11 and len(a["xi"]) >= 11:
+                LU[mid] = {"code": u["code"], "d": u["kick"][:10], "kick": u["kick"], "h": u["h"], "a": u["a"], "home": h, "away": a}
+                log.append(f"Startelvor: {u['h']} – {u['a']}")
+    except OutOfBudget:
+        log.append("Dagens anropskvot är slut.")
+    except RuntimeError as e:
+        log.append(f"Fel: {e}")
+    finally:
+        cut = (today - dt.timedelta(days=45)).isoformat()
+        LU = {k: v for k, v in LU.items() if v["d"] >= cut}
+        state["upcoming"] = {k: v for k, v in up.items() if v["kick"][:10] >= today.isoformat()}
+        state["budget"] = {"day": today.isoformat(), "used": calls}
+        save("lineups.json", LU)
+        save("state.json", state)
+        for line in log:
+            print(line)
+        print(f"Anrop i dag: {calls}")
+
+
 def main():
     if not KEY:
         print("HIGHLIGHTLY_KEY saknas, hoppar över spelarstatistik.")
@@ -199,7 +293,11 @@ def main():
     state = load("state.json", {})
     if state.get("season") != season:
         state = {"season": season, "leagues": {}}
-    log = []
+    global calls, limit
+    calls = used_today(state, today)
+    reserve = len(todays_fixtures(today)) + len(LEAGUES)
+    limit = max(0, BUDGET - reserve)
+    log = [f"Reserverar {reserve} anrop för dagens startelvor."] if reserve > len(LEAGUES) else []
     raws = {}
 
     try:
@@ -213,14 +311,17 @@ def main():
                     continue
                 L["id"] = exact[0]["id"]
                 log.append(f"{code}: liga-id {L['id']} ({exact[0].get('name')})")
-            # Hela säsongens matchlista en gång, sedan bara de senaste dagarna.
+            # Hela säsongens matchlista en gång, sedan bara de senaste dagarna. Listan hämtas
+            # om en gång om den sparades innan hemma- och bortalag fanns med.
+            if any(len(e) < 5 for e in L["seen"].values()):
+                L["listed"] = False
             if not L["listed"]:
                 offset = 0
                 while True:
                     j = api("/matches", leagueId=L["id"], season=season, limit=100, offset=offset)
                     ms = as_list(j)
                     for m in ms:
-                        L["seen"][str(m["id"])] = [str(m.get("date", ""))[:10], finished(m, now)]
+                        L["seen"][str(m["id"])] = seen_entry(m, now)
                     total = g(j, "pagination", "totalCount", default=len(ms))
                     offset += 100
                     if not ms or offset >= total:
@@ -230,25 +331,29 @@ def main():
                 for back in (1, 2):
                     day = (today - dt.timedelta(days=back)).isoformat()
                     for m in as_list(api("/matches", leagueId=L["id"], date=day, season=season)):
-                        L["seen"][str(m["id"])] = [str(m.get("date", ""))[:10], finished(m, now)]
+                        L["seen"][str(m["id"])] = seen_entry(m, now)
             # Matcher som var ospelade vid listningen men har passerat räknas som spelade.
-            for mid, (d, fin) in L["seen"].items():
-                if not fin and d and d < (today - dt.timedelta(days=1)).isoformat():
-                    L["seen"][mid] = [d, True]
+            for mid, e in L["seen"].items():
+                if not e[1] and e[0] and e[0] < (today - dt.timedelta(days=1)).isoformat():
+                    e[1] = True
 
         # Hämta box score: nyaste först, varvat mellan ligorna.
+        # Matcher som hämtades innan de nya fälten fanns hämtas om, efter de nya matcherna.
+        raws.update({code: load(f"raw-{code}.json", []) for code in state["leagues"]})
         queues = {}
         for code, L in state["leagues"].items():
-            done = set(L["done"])
-            queues[code] = sorted(((d, mid) for mid, (d, fin) in L["seen"].items() if fin and mid not in done), reverse=True)
-        raws.update({code: load(f"raw-{code}.json", []) for code in queues})
+            old = {r[0] for r in raws[code] if len(r) < len(RAW_COLS)}
+            done = set(L["done"]) - old
+            new = sorted(((e[0], mid) for mid, e in L["seen"].items() if e[1] and mid not in done and mid not in old), reverse=True)
+            queues[code] = new + sorted(((L["seen"].get(m, [""])[0], m) for m in old), reverse=True)
         while any(queues.values()):
             for code in list(queues):
                 if not queues[code]:
                     continue
                 d, mid = queues[code].pop(0)
+                e = state["leagues"][code]["seen"].get(mid, [])
                 try:
-                    rows = parse_box(mid, d, api(f"/box-score/{mid}"))
+                    rows = parse_box(mid, d, api(f"/box-score/{mid}"), e[2] if len(e) > 2 else None)
                 except RuntimeError as e:
                     # Försök igen nästa körning, men ge upp efter tre misslyckanden.
                     fails = state["leagues"][code].setdefault("fail", {})
@@ -258,8 +363,9 @@ def main():
                         continue
                     rows = []
                 if rows:
-                    raws[code].extend(rows)
-                state["leagues"][code]["done"].append(mid)
+                    raws[code] = [r for r in raws[code] if r[0] != mid] + rows
+                if mid not in state["leagues"][code]["done"]:
+                    state["leagues"][code]["done"].append(mid)
     except OutOfBudget:
         log.append("Dagens anropskvot är slut, fortsätter nästa körning.")
     finally:
@@ -267,10 +373,11 @@ def main():
             raw = raws[code] if code in raws else load(f"raw-{code}.json", [])
             save(f"raw-{code}.json", raw)
             save(f"{code}.json", aggregate(code, raw))
-        left = {c: sum(1 for m, (d, f) in L["seen"].items() if f and m not in set(L["done"]))
+        left = {c: sum(1 for m, e in L["seen"].items() if e[1] and m not in set(L["done"]))
                 for c, L in state.get("leagues", {}).items()}
         state["updated"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
         state["calls"] = calls
+        state["budget"] = {"day": today.isoformat(), "used": calls}
         save("state.json", state)
         save("index.json", {"updated": state["updated"], "season": season,
                             "leagues": {c: {"done": len(L["done"]), "left": left.get(c, 0)}
@@ -282,7 +389,13 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        if len(sys.argv) > 1 and sys.argv[1] == "lineups":
+            if KEY:
+                lineups()
+            else:
+                print("HIGHLIGHTLY_KEY saknas.")
+        else:
+            main()
     except RuntimeError as e:
         print("Fel:", e)
         sys.exit(1)
