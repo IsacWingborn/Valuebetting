@@ -221,9 +221,37 @@ def latest(code):
                 last=M[-1]["d"], n=int(((L.day < today) & (L.day >= today - 365 * L.p["years"])).sum()))
 
 
+def card_situation():
+    """Lagets gula kort relativt ligasnittet per hemma/borta och egen vinstchans minus motståndarens
+    (i tiondelar), från alla avslutade säsonger. Underdogs och bortalag får fler kort, ojämna matcher färre."""
+    import collections
+    T, lg, H = collections.defaultdict(list), collections.defaultdict(list), []
+    cur = max((os.path.basename(f)[:-5].split("_")[1] for f in glob.glob(os.path.join(HIST, "*_*.json")) if "-" not in f), default="")
+    for f in glob.glob(os.path.join(HIST, "*_*.json")):
+        name = os.path.basename(f)[:-5]
+        if name.endswith(cur) or name == "index":
+            continue
+        j = json.load(open(f, encoding="utf-8"))
+        L = name.split("_")[0]
+        for r in j["matches"]:
+            m = dict(zip(j["cols"], r))
+            oh, od, oa = m.get("ch") or m.get("ah"), m.get("cd") or m.get("ad"), m.get("ca") or m.get("aa")
+            if None in (m.get("hy"), m.get("ay"), oh, od, oa):
+                continue
+            t = 1 / oh + 1 / od + 1 / oa
+            ph, pa = 1 / oh / t, 1 / oa / t
+            H += [(L, "h", ph - pa, m["hy"]), (L, "a", pa - ph, m["ay"])]
+            lg[L] += [m["hy"], m["ay"]]
+    lgm = {k: sum(v) / len(v) for k, v in lg.items() if v}
+    for L, v, d, y in H:
+        if lgm.get(L):
+            T[f"{v}{max(-8, min(8, round(d * 10)))}"].append(y / lgm[L])
+    return {k: round(sum(v) / len(v), 3) for k, v in T.items() if len(v) > 200}
+
+
 def main():
     from fetch_data import EXTRA, MAIN
-    out = {"params": P, "side": SIDE, "derby_cards": DERBY_CARDS, "leagues": {}}
+    out = {"params": P, "side": SIDE, "derby_cards": DERBY_CARDS, "card_situation": card_situation(), "leagues": {}}
     for code in list(MAIN) + list(EXTRA):
         try:
             r = latest(code)

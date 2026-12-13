@@ -673,6 +673,10 @@ const POS={G:'MV',D:'B',M:'MF',F:'A'};
    Spelarnas kortchans skalas så att lagens summa stämmer med det, eftersom kortoddsen i bakåttestet
    var träffsäkrare än vår lagmodell. Utan kortodds används modellen som den är. */
 let KMKT={f:1,mu:null};
+// Matchläge för kort: tabellen i ratings.json ger lagets kort relativt ligasnittet utifrån hemma/borta och
+// egen vinstchans minus motståndarens. Marknadens chans används om den finns, annars modellens.
+function cardSit(home){const T=RT?.card_situation;if(!T)return null;const p1=MKP['1']??P.p1,p2=MKP['2']??P.p2;
+ const d=home?p1-p2:p2-p1;return T[(home?'h':'a')+Math.max(-8,Math.min(8,Math.round(d*10)))]??null}
 function cardMarket(){const ho=hlOdds(),mod=(R.kh??0)+(R.ka??0);if(!ho||!mod)return{f:1,mu:null};
  const L=Object.entries(ho.o).filter(([k,v])=>/^K\d+\.5$/.test(k)&&v.Over&&v.Under).map(([k,v])=>[+k.slice(1),devig([v.Over[0],v.Under[0]])[0]]);
  if(!L.length)return{f:1,mu:null};let best=null,be=1e9;
@@ -698,7 +702,7 @@ async function loadLU(){if(LU)return LU;LU=await fetch('data/players/lineups.jso
 const DERBY=[["Arsenal","Tottenham"],["Arsenal","Chelsea"],["Chelsea","Tottenham"],["Liverpool","Everton"],["Man United","Man City"],["Man United","Liverpool"],["Newcastle","Sunderland"],["Aston Villa","Birmingham"],["West Ham","Tottenham"],["West Ham","Millwall"],["Crystal Palace","Brighton"],["Wolves","West Brom"],["Nott'm Forest","Derby"],["Southampton","Portsmouth"],["Sheffield United","Sheffield Weds"],["Leeds","Man United"],["Ipswich","Norwich"],["Cardiff","Swansea"],["Bristol City","Bristol Rvs"],["Celtic","Rangers"],["Hearts","Hibernian"],["Dundee","Dundee United"],["Real Madrid","Barcelona"],["Real Madrid","Ath Madrid"],["Barcelona","Espanol"],["Sevilla","Betis"],["Inter","Milan"],["Roma","Lazio"],["Juventus","Torino"],["Juventus","Inter"],["Genoa","Sampdoria"],["Dortmund","Schalke 04"],["Bayern Munich","Dortmund"],["Hamburg","St Pauli"],["Galatasaray","Fenerbahce"],["Galatasaray","Besiktas"],["Fenerbahce","Besiktas"],["Olympiakos","Panathinaikos"],["AEK","Panathinaikos"],["Olympiakos","AEK"],["PAOK","Aris"],["Ajax","Feyenoord"],["Ajax","PSV Eindhoven"],["Feyenoord","PSV Eindhoven"],["Benfica","Sp Lisbon"],["Benfica","Porto"],["Porto","Sp Lisbon"],["Marseille","Paris SG"],["Lyon","St Etienne"],["Nice","Monaco"],["Club Brugge","Anderlecht"],["Standard","Anderlecht"],["Club Brugge","Cercle Brugge"],["Antwerp","Beerschot VA"]];
 const isDerby=(h,a)=>DERBY.some(([x,y])=>(x===h&&y===a)||(x===a&&y===h));
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-const PK=['sot','sh','g','xg','fo','fd','c'];
+const PK=['sot','sh','g','xg','fo','fd','c','tk'];
 function plLeague(X){
  const pos={};
  for(const r of X){if(!(r.min>0))continue;const P=pos[r.pos||'M']??={};for(const k of PK){if(r[k]==null)continue;const a=P[k]??=[0,0];a[0]+=r[k];a[1]+=r.min}}
@@ -713,8 +717,8 @@ function plLeague(X){
   if(x.nw){T.nw++;T.fdF+=x.fd;T.drF+=x.dr;T.xgF+=x.xg}T.ms.push({m:x.m,d:x.d})}}
  for(const T of Object.values(team))T.ms.sort((p,q)=>p.d<q.d?-1:1);
  const L=Object.values(team),sum=k=>L.reduce((s,T)=>s+T[k],0),n=sum('n')||1,nw=sum('nw')||1;
- let fo=0,c=0;for(const r of X)if(r.fo!==undefined){fo+=r.fo||0;c+=r.c}
- return{avg,team,lg:{sotA:sum('sotA')/n,fdF:sum('fdF')/nw,drF:sum('drF')/nw},cpf:fo?c/fo:0.12,fresh:sum('nw')>0}
+ let fo=0,c=0,tk=0;for(const r of X)if(r.fo!==undefined){fo+=r.fo||0;tk+=r.tk||0;c+=r.c}
+ return{avg,team,lg:{sotA:sum('sotA')/n,fdF:sum('fdF')/nw,drF:sum('drF')/nw},cpf:fo?c/fo:0.12,cpt:tk?c/tk:0.06,fresh:sum('nw')>0}
 }
 function plTeam(X,tn,LG){
  const T=LG.team[tn];if(!T)return null;const ms=T.ms.map(x=>x.m),last=ms[ms.length-1],rec5=ms.slice(-5),rec8=ms.slice(-8);
@@ -730,7 +734,7 @@ function plTeam(X,tn,LG){
   for(const k of PK){if(r[k]==null)continue;p.s[k]=(p.s[k]||0)+0.5*r[k];p.mm[k]=(p.mm[k]||0)+0.5*r.min}}
  // Krympning mot positionens snitt, testad på toppligornas säsong: kort och fouls som om spelaren hade
  // 1800 extra minuter (kort är mycket slumpmässiga), mål och xG 900, skott 450.
- for(const p of Object.values(P)){p.r={};for(const k of PK){const K=k==='c'||k==='fo'?1800:k==='g'||k==='xg'?900:450,a=LG.avg(p.pos,k);p.r[k]=((p.s[k]||0)+a*K/90)/((p.mm[k]||0)+K)*90}
+ for(const p of Object.values(P)){p.r={};for(const k of PK){const K=k==='c'||k==='fo'||k==='tk'?1800:k==='g'||k==='xg'?900:450,a=LG.avg(p.pos,k);p.r[k]=((p.s[k]||0)+a*K/90)/((p.mm[k]||0)+K)*90}
   p.rec5=rec5.filter(m=>p.st.has(m)).length;p.reg=rec8.filter(m=>p.st.has(m)).length/Math.max(1,rec8.length);
   p.recent=rec8.some(m=>p.ms.has(m));p.startMin=(p.smin+82*3)/(p.starts+3);
   p.subMin=p.apps>p.starts?(p.min-p.smin)/(p.apps-p.starts):18;p.playedLast=p.ms.has(last)}
@@ -755,7 +759,7 @@ async function renderPl(){
   if(!tn)return'<div><h3>'+esc(team)+'</h3><p class="note">Hittade inte laget i spelardatan.</p></div>';
   const D=plTeam(X,tn,LG),O=LG.team[on],k=6,sh=(v,n,a)=>a?((v+k*a)/(n+k))/a:1;
   const fSot=O?clamp(sh(O.sotA,O.n,LG.lg.sotA),0.7,1.4):1,fFd=O&&LG.fresh?clamp(sh(O.fdF,O.nw,LG.lg.fdF),0.75,1.35):1,fDr=O&&LG.fresh?clamp(sh(O.drF,O.nw,LG.lg.drF),0.75,1.35):1;
-  const venS=hs&&as?(home?hs:as)/((hs+as)/2):1,venC=hk&&ak?(home?hk:ak)/((hk+ak)/2):1,refF=KMKT.f,derF=der?(RT?.derby_cards||1.18):1;
+  const venS=hs&&as?(home?hs:as)/((hs+as)/2):1,venC=hk&&ak?(home?hk:ak)/((hk+ak)/2):1,sitC=cardSit(home)??venC,refF=KMKT.f,derF=der?(RT?.derby_cards||1.18):1;
   const xi=L?new Set(L.xi.map(p=>String(p[0]))):null,xin=L?new Set(L.xi.map(p=>p[1])):null,bn=L?new Set(L.subs.map(p=>String(p[0]))):null,bnn=L?new Set(L.subs.map(p=>p[1])):null;
   const status=p=>!L?null:xi.has(String(p.pid))||xin.has(p.name)?'start':bn.has(String(p.pid))||bnn.has(p.name)?'bänk':'ute';
   let fTeam=1,tnote='';
@@ -769,7 +773,9 @@ async function renderPl(){
    const lS=p.r.sot*t*fSot*venS*fTeam,lSh=p.r.sh*t*fSot*venS*fTeam;
    const sh90=txg&&p.r.xg!=null?(0.7*p.r.xg+0.3*p.r.g)/(0.7*txg+0.3*(tg||txg)):tg?(0.6*p.r.g+0.4*p.r.sot*0.3)/tg:0;
    const lG=lam*clamp(sh90,0,0.55)*t*fTeam;
-   const lC=(0.5*p.r.c+0.5*p.r.fo*LG.cpf)*t*refF*venC*derF*(p.pos==='D'?fDr:fFd);
+   // Kort: tidigare gula (40 %), fouls (40 %) och tacklingar (20 %), gånger matchläget (hemma/borta och
+   // favorit/underdog, från fem säsonger), derby, motståndare och spelbolagens förväntade antal kort.
+   const lC=(0.4*p.r.c+0.4*p.r.fo*LG.cpf+0.2*p.r.tk*LG.cpt)*t*refF*sitC*derF*(p.pos==='D'?fDr:fFd);
    const flags=[];
      if(full&&p.ycLast&&[5,10,15].includes(p.yc))flags.push('Gult kort nr '+p.yc+' senast, kolla avstängning');
    if(!L&&p.reg>=0.6&&!p.playedLast)flags.push('Spelade inte senast');
@@ -785,7 +791,7 @@ async function renderPl(){
  const luL=lu?[lu.home,lu.away]:[null,null];
  box.innerHTML=side(S.h,S.a,R.lh,true,luL[0])+side(S.a,S.h,R.la,false,luL[1])+'<p class="note">'+
   (lu?'Chanserna utgår från de släppta startelvorna. ':'Startelvorna är inte släppta än, så chanserna gäller om spelaren startar. De hämtas ungefär en timme före avspark. ')+
-  (KMKT.mu?'Kortchansen är skalad så att lagens summa stämmer med spelbolagens väntade '+f1(KMKT.mu,1)+' kort i matchen. ':'')+'Kort är justerade för '+(der?'derbyt (+'+f1(((RT?.derby_cards||1.18)-1)*100,0)+' %) och ':'')+'motståndarna: försvarare mot hur mycket motståndarnas anfallare dribblar, övriga mot hur många frisparkar motståndarna drar på sig. Tryck på en procentsats för att logga spelet.'+
+  (KMKT.mu?'Kortchansen är skalad så att lagens summa stämmer med spelbolagens väntade '+f1(KMKT.mu,1)+' kort i matchen. ':'')+'Kort väger ihop spelarens gula kort, fouls och tacklingar, och justeras för matchläget (underdogs och bortalag får fler kort) och för '+(der?'derbyt (+'+f1(((RT?.derby_cards||1.18)-1)*100,0)+' %) och ':'')+'motståndarna: försvarare mot hur mycket motståndarnas anfallare dribblar, övriga mot hur många frisparkar motståndarna drar på sig. Tryck på en procentsats för att logga spelet.'+
   (LG.fresh?'':' Fouls och dribblingar per spelare fylls på de närmaste dagarna.')+'</p>';
  box.onclick=e=>{const b=e.target.closest('button[data-t]');if(b){document.querySelectorAll('#'+b.dataset.t+' tr[data-x]').forEach(t=>t.hidden=false);b.remove();return}
   const q=e.target.closest('button[data-pp]');if(!q)return;const v=PLV[+q.dataset.pp];
