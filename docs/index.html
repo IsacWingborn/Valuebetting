@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Valuebetting-analys</title>
-<meta name="claude:search" content="Ett analysverktyg för fotbollsmatcher och valuebetting. Välj liga och lag eller en kommande match och se snitt för mål, xG, hörnor, kort och skott, en Poisson-modell med sannolikheter för 1X2, över/under, båda gör mål, hörnor och kort, samt värde mot dina odds och Svenska Spels streck. Spelarstatistik visar chans för målskytt, skott på mål och kort per spelare. Har också en stryktipsvy med systemförslag och en logg för egna spel med inloggning. Matchstatistik från football-data.co.uk laddas in som CSV. Ser ut som en tv-grafik på en gräsplan med gula kort-accenter.">
+<meta name="claude:search" content="Ett analysverktyg för fotbollsmatcher och valuebetting. Välj liga och lag eller en kommande match och se snitt för mål, xG, hörnor, kort och skott, en Poisson-modell med sannolikheter för 1X2, över/under, båda gör mål, hörnor och kort, samt värde mot dina odds och Svenska Spels streck. Spelarstatistik visar chans för målskytt, skott på mål och kort per spelare. Har också en stryktipsvy med systemförslag och en logg för egna spel med inloggning och en topplista för kompisar. Matchstatistik från football-data.co.uk laddas in som CSV. Ser ut som en tv-grafik på en gräsplan med gula kort-accenter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -69,7 +69,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 </style>
 <header id="top" class="band">
  <div class="wrap">
-  <nav class="nav"><a href="#top">Match</a><a href="#kommande">Kommande</a><a href="#stryktipset">Stryktipset</a><a href="#spel">Mina spel</a><a href="#data">Data</a></nav>
+  <nav class="nav"><a href="#top">Match</a><a href="#kommande">Kommande</a><a href="#stryktipset">Stryktipset</a><a href="#spel">Mina spel</a><a href="#topp">Topplista</a><a href="#data">Data</a></nav>
   <h1 class="title" id="mt">Välj en match</h1>
   <p class="sub" id="msub">Statistik från football-data.co.uk</p>
   <div class="ctl">
@@ -265,6 +265,26 @@ dialog h3{font-size:26px}
   <div class="scroll"><table class="stack" id="b-tab"></table></div>
  </div>
 </section>
+<style>
+#topp table td:first-child{width:3em}
+#topp tr.me td{background:light-dark(#fff8cc,#2a2600)}
+.medal{display:inline-grid;place-items:center;width:1.8em;height:1.8em;border-radius:50%;font-weight:700;background:var(--line)}
+.m1{background:var(--card);color:var(--cardink)}
+</style>
+<section class="band" id="topp" style="background:var(--soft)">
+ <div class="wrap">
+  <h2>Topplista</h2>
+  <p class="lead">Jämför dig med kompisarna. Bara de som själva går med syns här, och listan visar sammanställningar, aldrig enskilda spel.</p>
+  <div class="box" id="lb-me"></div>
+  <div class="skc">
+   <label>Sortera på<select id="lb-k"><option value="profit">Resultat (kr)</option><option value="roi">Återbäring (%)</option><option value="clv">Slog stängningsoddset (%)</option><option value="hit">Träffprocent</option></select></label>
+   <label>Period<select id="lb-p"><option value="all">Hela tiden</option><option value="this">Den här månaden</option><option value="last">Förra månaden</option></select></label>
+  </div>
+  <div class="scroll"><table class="stack" id="lb-t"></table></div>
+  <p class="note">Återbäring och träffprocent rankas bara för den som har minst fem avgjorda spel under perioden. Siffrorna räknas från varje persons egen spellogg.</p>
+ </div>
+</section>
+
 <dialog id="bd">
  <form method="dialog" id="bf">
   <h3>Lägg till spel</h3>
@@ -650,12 +670,12 @@ const store={
 };
 const AUTHERR={'auth/invalid-credential':'Fel e-post eller lösenord.','auth/wrong-password':'Fel e-post eller lösenord.','auth/user-not-found':'Fel e-post eller lösenord.','auth/email-already-in-use':'Det finns redan ett konto med den e-postadressen.','auth/weak-password':'Lösenordet måste ha minst 6 tecken.','auth/invalid-email':'Ogiltig e-postadress.','auth/missing-password':'Skriv ett lösenord.','auth/admin-restricted-operation':'Nya konton är avstängda.','auth/operation-not-allowed':'Inloggning med e-post är inte påslagen i Firebase.','auth/too-many-requests':'För många försök. Vänta en stund och försök igen.','auth/unauthorized-domain':'Den här adressen är inte godkänd i Firebase (Authorized domains).'};
 async function fbInit(){
- renderAuth();
+ renderAuth();renderLb();
  if(!window.FB_CONFIG){loadBets();return}
  try{const v='10.12.2',u=n=>'https://www.gstatic.com/firebasejs/'+v+'/firebase-'+n+'.js';
   const[app,au,fs]=await Promise.all([import(u('app')),import(u('auth')),import(u('firestore'))]);
   const a=app.initializeApp(window.FB_CONFIG);FB={au,fs,auth:au.getAuth(a),db:fs.getFirestore(a)};
-  au.onAuthStateChanged(FB.auth,x=>{USER=x;renderAuth();loadBets()});
+  au.onAuthStateChanged(FB.auth,async x=>{USER=x;LB={me:null,list:[],k:LB.k,p:LB.p};renderAuth();await lbLoad();loadBets()});
  }catch(e){$('#auth').innerHTML='<p class="note">Kunde inte ladda inloggningen. Spelen sparas i webbläsaren så länge.</p>';loadBets()}
 }
 function renderAuth(){
@@ -697,6 +717,7 @@ function renderBets(){
  const kr=x=>(x>0?'+':'')+Math.round(x).toLocaleString('sv-SE')+' kr';
  $('#b-sum').innerHTML=[['Spel',done.length+' avgjorda · '+L.filter(b=>b.status==='open').length+' öppna'],['Insats',Math.round(st).toLocaleString('sv-SE')+' kr'],['Resultat','<span class="'+(pr>0?'won':pr<0?'lost':'')+'">'+kr(pr)+'</span>'],['Återbäring',st?'<span class="'+(pr>0?'won':pr<0?'lost':'')+'">'+(pr>0?'+':'')+f1(pr/st*100,1)+' %</span>':'–'],['Träff',done.length?pc(done.filter(b=>b.status==='won').length/done.length):'–'],['Snittodds',odd.length?f1(odd.reduce((a,b)=>a+b.odds,0)/odd.length,2):'–'],['Förväntat enligt modellen',ev.length?kr(exp):'–'],['Slog stängningsoddset',cl.length?beat+' av '+cl.length+(clv!=null?' ('+(clv>0?'+':'')+f1(clv*100,1)+' %)':''):'–']].map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('');
  drawChart(settled);
+ if(LB.me)lbSync();
  const show=L.filter(b=>BF==='all'||(BF==='open'?b.status==='open':b.status!=='open'));
  $('#b-tab').innerHTML=show.length?'<thead><tr><th>Datum</th><th>Spel</th><th>Odds</th><th>Insats</th><th>Värde</th><th>Status</th><th>Resultat</th><th>Stängning</th><th></th></tr></thead><tbody>'+show.map(b=>{const v=b.p&&b.odds?b.p*b.odds-1:null,pf=profit(b);
   return'<tr><td>'+esc(nice(b.d))+'</td><td>'+esc(b.label)+(b.score?' <span class="note">('+esc(b.score)+')</span>':'')+(b.note?'<br><span class="note">'+esc(b.note).replace(/\n/g,'<br>')+'</span>':'')+'</td><td>'+(b.odds?f1(b.odds,2):'–')+'</td><td>'+(b.stake??'–')+'</td><td>'+(v==null?'–':'<span class="'+(v>=0.05?'pos':'')+'">'+(v>0?'+':'')+Math.round(v*100)+' %</span>')+'</td><td><select data-id="'+esc(b.id)+'" aria-label="Status">'+[['open','Öppen'],['won','Vunnen'],['lost','Förlorad'],['void','Ogiltig']].map(([k,l])=>'<option value="'+k+'"'+(b.status===k?' selected':'')+'>'+l+'</option>').join('')+'</select></td><td class="'+(pf>0?'won':pf<0?'lost':'')+'">'+(b.status==='open'?'':kr(pf))+'</td><td>'+(b.close?f1(b.close,2)+(b.odds?' <span class="'+(b.odds>b.close?'won':'lost')+'">'+(b.odds>b.close?'slog':'sämre')+'</span>':''):'–')+'</td><td><button class="ghost sm" data-del="'+esc(b.id)+'" aria-label="Ta bort spelet">×</button></td></tr>'}).join('')+'</tbody>'
@@ -735,6 +756,49 @@ function betBind(){
  chRO=new ResizeObserver(()=>drawChart(BETS.filter(b=>b.status!=='open')));chRO.observe($('#b-ch'));
 }
 
+/* ---------- Topplista ---------- */
+let LB={me:null,list:[],k:'profit',p:'all'};
+const ym=d=>(d||'').slice(0,7);
+function myStats(){
+ const blank=()=>({n:0,w:0,st:0,pr:0,cn:0,cb:0}),all=blank(),mon={};
+ for(const b of BETS){if(b.status==='open')continue;const m=ym(b.d)||'okänd';const t=[all,mon[m]??=blank()];
+  for(const x of t){if(b.status!=='void'){x.n++;x.st+=b.stake||0;if(b.status==='won')x.w++}x.pr+=profit(b);if(b.close&&b.odds){x.cn++;if(b.odds>b.close)x.cb++}}}
+ const r=o=>({n:o.n,w:o.w,st:Math.round(o.st*100)/100,pr:Math.round(o.pr*100)/100,cn:o.cn,cb:o.cb});
+ return{all:r(all),months:Object.fromEntries(Object.entries(mon).map(([k,v])=>[k,r(v)]))};
+}
+let lbT=null;
+async function lbSync(){
+ if(!USER||!FB||!LB.me)return;
+ clearTimeout(lbT);lbT=setTimeout(async()=>{const{fs,db}=FB;const s=myStats();
+  try{await fs.setDoc(fs.doc(db,'leaderboard',USER.uid),{name:LB.me.name,all:s.all,months:s.months,updated:Date.now()});LB.me=Object.assign(LB.me,s);await lbLoad()}catch(e){$('#lb-me').insertAdjacentHTML('beforeend','<p class="note">Kunde inte uppdatera topplistan ('+esc(e.code||e.message)+').</p>')}},600);
+}
+async function lbLoad(){
+ if(!USER||!FB){LB.list=[];renderLb();return}
+ const{fs,db}=FB;
+ try{const q=await fs.getDocs(fs.collection(db,'leaderboard'));LB.list=q.docs.map(d=>Object.assign({uid:d.id},d.data()));
+  const mine=LB.list.find(x=>x.uid===USER.uid);LB.me=mine?{name:mine.name}:null}catch(e){LB.list=[];LB.err=e.code||e.message}
+ renderLb();
+}
+function renderLb(){
+ const me=$('#lb-me');
+ if(!window.FB_CONFIG||!USER){me.innerHTML='<p class="note">Logga in under Mina spel för att se och gå med i topplistan.</p>';$('#lb-t').innerHTML='';return}
+ if(LB.err){me.innerHTML='<p class="note">Topplistan kunde inte läsas ('+esc(LB.err)+'). Kontrollera att säkerhetsreglerna för topplistan är publicerade i Firebase.</p>'}
+ else if(LB.me){me.innerHTML='<p>Du är med som <b>'+esc(LB.me.name)+'</b>. Listan uppdateras automatiskt när dina spel avgörs.</p><div class="skc"><button class="ghost" id="lb-out">Lämna topplistan</button></div>';
+  $('#lb-out').onclick=async e=>{if(e.target.dataset.arm!=='1'){e.target.dataset.arm='1';e.target.textContent='Klicka igen för att lämna';return}try{await FB.fs.deleteDoc(FB.fs.doc(FB.db,'leaderboard',USER.uid))}catch(x){}LB.me=null;lbLoad()}}
+ else{me.innerHTML='<form class="af" id="lb-f"><label>Visningsnamn<input id="lb-n" maxlength="30" required placeholder="T.ex. Isac"></label><div class="flt"><button class="pri">Gå med i topplistan</button></div></form>';
+  $('#lb-f').onsubmit=e=>{e.preventDefault();const n=$('#lb-n').value.trim().slice(0,30);if(!n)return;LB.me={name:n};lbSync()}}
+ const now=new Date(),cur=ymd(now).slice(0,7),prev=ymd(new Date(now.getFullYear(),now.getMonth()-1,1)).slice(0,7);
+ const pick=x=>LB.p==='all'?x.all:(x.months||{})[LB.p==='this'?cur:prev];
+ const rows=LB.list.map(x=>({uid:x.uid,name:x.name,s:pick(x)})).filter(x=>x.s&&(x.s.n||x.s.pr));
+ const v=x=>{const s=x.s;return LB.k==='profit'?s.pr:LB.k==='roi'?(s.n>=5&&s.st?s.pr/s.st:null):LB.k==='clv'?(s.cn?s.cb/s.cn:null):(s.n>=5?s.w/s.n:null)};
+ rows.sort((a,b)=>(v(b)??-1e9)-(v(a)??-1e9));
+ const kr=x=>(x>0?'+':'')+Math.round(x).toLocaleString('sv-SE')+' kr';
+ $('#lb-t').innerHTML=rows.length?'<thead><tr><th>#</th><th>Namn</th><th>Spel</th><th>Träff</th><th>Insats</th><th>Resultat</th><th>Återbäring</th><th>Slog stängning</th></tr></thead><tbody>'+rows.map((x,i)=>{const s=x.s;
+  return'<tr'+(x.uid===USER.uid?' class="me"':'')+'><td><span class="medal'+(i===0&&v(x)!=null?' m1':'')+'">'+(i+1)+'</span></td><td>'+esc(x.name)+'</td><td>'+s.n+'</td><td>'+(s.n?pc(s.w/s.n):'–')+'</td><td>'+Math.round(s.st).toLocaleString('sv-SE')+' kr</td><td class="'+(s.pr>0?'won':s.pr<0?'lost':'')+'">'+kr(s.pr)+'</td><td>'+(s.st?(s.pr>0?'+':'')+f1(s.pr/s.st*100,1)+' %':'–')+'</td><td>'+(s.cn?pc(s.cb/s.cn)+' av '+s.cn:'–')+'</td></tr>'}).join('')+'</tbody>'
+  :'<tbody><tr><td class="note">Ingen med avgjorda spel under perioden än.</td></tr></tbody>';
+}
+function lbBind(){$('#lb-k').onchange=e=>{LB.k=e.target.value;renderLb()};$('#lb-p').onchange=e=>{LB.p=e.target.value;renderLb()}}
+
 function persist(){ST.set('vb.sel',S)}
 function render(){
  if(!Object.keys(DB.lg).length){$('#mt').textContent='Ingen data än';$('#msub').textContent='Datan hämtas automatiskt varje natt. Du kan också dra in filer längre ner.';renderData();return}
@@ -754,7 +818,7 @@ const dz=$('#drop');
 ['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
 dz.addEventListener('drop',e=>{const f=[...(e.dataTransfer?.files||[])];if(f.length)files(f)});
 $('#wipe').onclick=()=>{try{localStorage.removeItem('vb.lg');localStorage.removeItem('vb.fx')}catch(e){}location.reload()};
-stkBind();betBind();
+stkBind();betBind();lbBind();
 boot().then(fbInit);
 }
 </script>
