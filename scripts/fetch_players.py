@@ -311,16 +311,23 @@ def probe():
             print("LIGOR", country, [(x.get("id"), x.get("name")) for x in ls][:40])
         except Exception as e:
             print("LIGOR", country, "fel", e)
-    mids = sorted(((e[0], m) for m, e in state["leagues"]["E0"]["seen"].items() if e[1]), reverse=True)[:1]
-    up = sorted(state.get("upcoming", {}).items(), key=lambda x: x[1]["kick"])[:1]
-    for mid in [m for _, m in mids] + [m for m, _ in up]:
-        for ot in (None, "prematch"):
-            try:
-                j = api("/odds", matchId=mid, oddsType=ot)
-                txt = json.dumps(j, ensure_ascii=False)
-                print("ODDS", mid, ot, len(txt), txt[:3000])
-            except Exception as e:
-                print("ODDS", mid, ot, "fel", e)
+    import collections
+    mids = [m for _, m in sorted(((e[0], m) for m, e in state["leagues"]["E0"]["seen"].items() if e[1]), reverse=True)[:2]]
+    fut = [m for m, e in state["leagues"]["E0"]["seen"].items() if not e[1]][:1]
+    for mid in mids + fut:
+        try:
+            j = api("/odds", matchId=mid)
+            rows = [o for d in as_list(j) for o in d.get("odds", [])]
+            mk = collections.Counter(o.get("market") for o in rows)
+            bk = collections.Counter(o.get("bookmakerName") for o in rows)
+            types = collections.Counter(o.get("type") for o in rows)
+            print("ODDS", mid, "rader", len(rows), "typer", dict(types), "bolag", len(bk), sorted(bk)[:60])
+            print("MARKNADER", mid, sorted(mk.items())[:400])
+            ex = [o for o in rows if "orner" in str(o.get("market")) or "ard" in str(o.get("market"))][:4]
+            print("EXEMPEL", json.dumps(ex, ensure_ascii=False)[:1500])
+            print("NYCKLAR", list(j.keys()) if isinstance(j, dict) else type(j), json.dumps({k: v for k, v in j.items() if k != "data"})[:300] if isinstance(j, dict) else "")
+        except Exception as e:
+            print("ODDS", mid, "fel", e)
     print("KVOT EFTER", QUOTA, "anrop", calls)
 
 
