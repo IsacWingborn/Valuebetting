@@ -680,7 +680,7 @@ const RAW={},RAWP={};let LU=null;
 async function loadRaw(code){
  // Samma hämtning delas av alla som frågar samtidigt.
  RAWP[code]??=fetch('data/players/raw-'+encodeURIComponent(code)+'.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null)
-  .then(j=>RAW[code]=j?j.map(r=>{const o={};RAWC.forEach((k,i)=>{if(i<r.length)o[k]=r[i]});o.c=(o.yc||0)+(o.rc||0);if(r.length<RAWC.length){o.xg=o.fo=o.fd=o.dr=undefined}return o}):null);
+  .then(j=>RAW[code]=j?j.map(r=>{const o={};RAWC.forEach((k,i)=>{if(i<r.length)o[k]=r[i]});o.c=o.yc||0;if(r.length<RAWC.length){o.xg=o.fo=o.fd=o.dr=undefined}return o}):null);
  return RAWP[code]}
 async function loadLU(){if(LU)return LU;LU=await fetch('data/players/lineups.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));return LU}
 // Derbyn (football-data-namn). Bakåttestet gav cirka 20 % fler kort i dessa matcher.
@@ -713,8 +713,9 @@ function plTeam(X,tn,LG){
   if(r.pos)p.pos=r.pos;p.yc+=r.yc||0;if(r.m===last){p.rcLast=r.rc||0;p.ycLast=r.yc||0}
   if(!(r.min>0))continue;p.apps++;p.min+=r.min;p.ms.add(r.m);if(!r.sub){p.starts++;p.smin+=r.min;p.st.add(r.m)}
   for(const k of PK){if(r[k]==null)continue;p.s[k]=(p.s[k]||0)+r[k];p.mm[k]=(p.mm[k]||0)+r.min}}
- // Mål och xG krymps hårdare (900 minuter) eftersom de är mer slumpmässiga än skott och fouls.
- for(const p of Object.values(P)){p.r={};for(const k of PK){const K=k==='g'||k==='xg'?900:450,a=LG.avg(p.pos,k);p.r[k]=((p.s[k]||0)+a*K/90)/((p.mm[k]||0)+K)*90}
+ // Krympning mot positionens snitt, testad på toppligornas säsong: kort och fouls som om spelaren hade
+ // 1800 extra minuter (kort är mycket slumpmässiga), mål och xG 900, skott 450.
+ for(const p of Object.values(P)){p.r={};for(const k of PK){const K=k==='c'||k==='fo'?1800:k==='g'||k==='xg'?900:450,a=LG.avg(p.pos,k);p.r[k]=((p.s[k]||0)+a*K/90)/((p.mm[k]||0)+K)*90}
   p.rec5=rec5.filter(m=>p.st.has(m)).length;p.reg=rec8.filter(m=>p.st.has(m)).length/Math.max(1,rec8.length);
   p.recent=rec8.some(m=>p.ms.has(m));p.startMin=(p.smin+82*3)/(p.starts+3);
   p.subMin=p.apps>p.starts?(p.min-p.smin)/(p.apps-p.starts):18;p.playedLast=p.ms.has(last)}
@@ -722,6 +723,7 @@ function plTeam(X,tn,LG){
 }
 function findLU(H,A,d){if(!LU)return null;for(const v of Object.values(LU)){if(d&&v.d!==d)continue;if(matchTeam(H,[v.h])&&matchTeam(A,[v.a]))return v}return null}
 const PMK={goal:'gör mål',sot1:'1+ skott på mål',sot2:'2+ skott på mål',sh2:'2+ skott',card:'får kort'};
+// Kort rättas på gula kort: Highlightlys fält för röda kort är opålitligt. Ändra status för hand vid rött.
 const PRES={goal:r=>r.g>=1,sot1:r=>r.sot>=1,sot2:r=>r.sot>=2,sh2:r=>r.sh>=2,card:r=>r.c>=1};
 let PLV=[];
 async function renderPl(){
@@ -754,8 +756,7 @@ async function renderPl(){
    const lG=lam*clamp(sh90,0,0.55)*t*fTeam;
    const lC=(0.5*p.r.c+0.5*p.r.fo*LG.cpf)*t*refF*venC*derF*(p.pos==='D'?fDr:fFd);
    const flags=[];
-   if(p.rcLast)flags.push('Rött kort senast, trolig avstängning');
-   if(full&&p.ycLast&&[5,10,15].includes(p.yc))flags.push('Gult kort nr '+p.yc+' senast, kolla avstängning');
+     if(full&&p.ycLast&&[5,10,15].includes(p.yc))flags.push('Gult kort nr '+p.yc+' senast, kolla avstängning');
    if(!L&&p.reg>=0.6&&!p.playedLast)flags.push('Spelade inte senast');
    if(st==='bänk')flags.push('Börjar på bänken');
    const pr={goal:1-Math.exp(-lG),sot1:1-Math.exp(-lS),sot2:1-Math.exp(-lS)*(1+lS),sh2:1-Math.exp(-lSh)*(1+lSh),card:1-Math.exp(-lC)};
