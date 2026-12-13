@@ -73,6 +73,8 @@ def api(path, **params):
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", errors="replace")[:300]
+        if os.environ.get("PROBE"):
+            print("HTTP", e.code, {k: v for k, v in e.headers.items() if "rate" in k.lower() or "limit" in k.lower() or "quota" in k.lower()}, body)
         if e.code == 429:
             raise OutOfBudget()
         raise RuntimeError(f"HTTP {e.code} för {path}: {body}")
@@ -290,9 +292,14 @@ def probe():
     """Skriver ut kvot, ligornas namn och exempel på odds i loggen (ingen data sparas)."""
     global limit
     limit = 60
+    os.environ["PROBE"] = "1"
     state = load("state.json", {})
     season = state.get("season") or season_year(dt.date.today())
-    api("/leagues", leagueName="Premier League", countryName="England", season=season)
+    try:
+        api("/leagues", leagueName="Premier League", countryName="England", season=season)
+    except OutOfBudget:
+        print("KVOT SLUT", QUOTA)
+        return
     print("KVOT", QUOTA)
     for country in ["England", "Scotland", "Germany", "Italy", "Spain", "France", "Netherlands", "Belgium",
                     "Portugal", "Turkey", "Greece", "Sweden", "Norway", "Denmark", "Finland"]:
