@@ -334,7 +334,8 @@ dialog input,dialog textarea{width:100%;font:inherit;font-size:16px}
 dialog textarea{min-height:70px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px}
 dialog h3{font-size:26px}
 button.pp{background:none;border:0;padding:2px 4px;font:inherit;color:inherit;text-decoration:underline dotted;cursor:pointer}
-button.pp.hot{color:var(--acc);font-weight:700}
+/* Höga chanser i spelartabellen: mörk text på mintgrön platta, läsbar i både ljust och mörkt läge. */
+.pl button.pp{min-height:32px}.pl button.pp.hot{background:var(--card);color:var(--cardink);font-weight:700;border-radius:999px;padding:3px 10px;text-decoration:none}
 small.flag{display:block;color:#b5452f;font-size:12px}
 .chk{display:flex;gap:10px;align-items:flex-start;margin:10px 0;font-size:15px}.chk input{min-height:auto;width:20px;height:20px;margin-top:2px;accent-color:var(--acc)}
 .shot{display:block;margin:6px 0 10px}.shot span{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:8px;border:1px dashed var(--line);background:var(--soft);font-weight:600;cursor:pointer}
