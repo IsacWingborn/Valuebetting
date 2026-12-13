@@ -67,8 +67,23 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 </style>
 <nav class="tabs" id="tabs" aria-label="Delar av sidan">
  <span class="brand"><i></i>IW <b>BET</b></span>
- <a href="#oversikt">Översikt</a><a href="#vardelista">Värde</a><a href="#matcher">Matcher</a><a href="#analys">Matchanalys</a><a href="#stryktipset">Stryktipset</a><a href="#spel">Mina spel</a><a href="#topp">Topplista</a><a href="#data">Data</a>
+ <a href="#oversikt">Översikt</a><a href="#vardelista">Värde</a><a href="#matcher">Matcher</a><a href="#analys">Matchanalys</a><a href="#lag">Lag</a><a href="#stryktipset">Stryktipset</a><a href="#spel">Mina spel</a><a href="#topp">Topplista</a><a href="#data">Data</a>
 </nav>
+<section class="band" id="lag" data-view="lag">
+ <div class="wrap">
+  <h1 class="title" style="margin-bottom:10px">Lag</h1>
+  <div class="skc" style="gap:10px;flex-wrap:wrap;margin-bottom:16px"><select id="lag-lg" aria-label="Liga"></select><select id="lag-t" aria-label="Lag"></select></div>
+  <div id="lagbox"></div>
+ </div>
+</section>
+<section class="band" id="profil" data-view="profil">
+ <div class="wrap">
+  <a href="#lag" id="prof-back" class="note">← Tillbaka till laget</a>
+  <h1 class="title" id="prof-h" style="margin:6px 0 2px">Spelare</h1>
+  <p class="lead" id="prof-s"></p>
+  <div id="profbox"></div>
+ </div>
+</section>
 <section class="band" id="vardelista" data-view="vardelista">
  <div class="wrap">
   <h1 class="title" style="margin-bottom:6px">Dagens värde</h1>
@@ -321,6 +336,8 @@ dialog h3{font-size:26px}
 button.pp{background:none;border:0;padding:2px 4px;font:inherit;color:inherit;text-decoration:underline dotted;cursor:pointer}
 button.pp.hot{color:var(--acc);font-weight:700}
 small.flag{display:block;color:#b5452f;font-size:12px}
+.fms{display:flex;gap:4px}.fm{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;font-size:14px;font-weight:700;color:#fff}.fm-V{background:#0a8a63}.fm-O{background:#8a93ad}.fm-F{background:#c2334d}
+.sum small.note{display:block}
 .note.warn{color:#b5452f}
 </style>
 <section class="band" id="spel" data-view="spel">
@@ -767,6 +784,76 @@ function renderBB(){
  if($('#bb-bet'))$('#bb-bet').onclick=()=>{const fx=curFx();openBet({mk:'CUST',div:S.lg,h:S.h,a:S.a,d:fx?.d||TODAY,odds:num($('#bb-o').value),p:res.p,label:'Bet builder '+S.h+' – '+S.a+': '+BB.legs.map(l=>l.label).join(' + ')})};
 }
 
+/* ---------- Lagsidor och spelarsidor ---------- */
+let TS={lg:null,team:null,pid:null,ptm:null};
+const fmt=(v,d=1)=>v==null?'–':f1(v,d);
+function standings(code){const T={};for(const m of DB.lg[code]?.m||[]){for(const[t,gf,ga]of[[m.h,m.hg,m.ag],[m.a,m.ag,m.hg]]){const x=T[t]??={team:t,n:0,p:0,gd:0,gf:0};x.n++;x.gf+=gf;x.gd+=gf-ga;x.p+=gf>ga?3:gf===ga?1:0}}
+ return Object.values(T).sort((a,b)=>b.p-a.p||b.gd-a.gd||b.gf-a.gf)}
+async function renderTeam(){
+ const box=$('#lagbox');if(!box||!Object.keys(DB.lg).length)return;
+ TS.lg??=S.lg;TS.team??=S.h;if(!DB.lg[TS.lg])TS.lg=Object.keys(DB.lg)[0];
+ const T=teams(TS.lg);if(!T.includes(TS.team))TS.team=T[0];
+ $('#lag-lg').innerHTML=Object.entries(DB.lg).map(([c,l])=>'<option value="'+c+'"'+(c===TS.lg?' selected':'')+'>'+esc(l.name)+'</option>').join('');
+ $('#lag-t').innerHTML=T.map(t=>'<option'+(t===TS.team?' selected':'')+'>'+esc(t)+'</option>').join('');
+ const c=TS.lg,t=TS.team,all=games(c,t,'all',0),H=agg(games(c,t,'h',0),t),A=agg(games(c,t,'a',0),t),Al=agg(all,t),L5=agg(all.slice(0,5),t);
+ const st=standings(c),pos=st.findIndex(x=>x.team===t)+1,me=st[pos-1];
+ const form=all.slice(0,6).map(m=>{const p=per(m,t),r=p.gf>p.ga?'V':p.gf===p.ga?'O':'F';return'<span class="fm fm-'+r+'" title="'+esc(nice(m.d)+' '+m.h+' '+m.hg+'–'+m.ag+' '+m.a)+'">'+r+'</span>'}).join('');
+ const g=RT?.leagues?.[c],rt=g?.t?.[t];let str='';
+ if(rt&&g){const rk=k=>{const v=Object.values(g.t).map(x=>x[k]);return(k===0?v.filter(x=>x>rt[0]):v.filter(x=>x<rt[1])).length+1},n=Object.keys(g.t).length;
+  str='<div><span>Anfall</span><b>'+(rt[0]>=0?'+':'')+f1((Math.exp(rt[0])-1)*100,0)+' %</b><small class="note">nr '+rk(0)+' av '+n+'</small></div><div><span>Försvar</span><b>'+(rt[1]<=0?'+':'')+f1((1-Math.exp(rt[1]))*100,0)+' %</b><small class="note">nr '+rk(1)+' av '+n+'</small></div>'}
+ const nx=DB.fx.filter(f=>f.div===c&&(f.h===t||f.a===t)&&!started(f)).sort((a,b)=>(a.d+a.t)<(b.d+b.t)?-1:1)[0];
+ const row=(l,k,d=1)=>'<tr><td>'+l+'</td><td>'+fmt(Al[k],d)+'</td><td>'+fmt(H[k],d)+'</td><td>'+fmt(A[k],d)+'</td><td>'+fmt(L5[k],d)+'</td></tr>';
+ const pr=(l,k)=>'<tr><td>'+l+'</td><td>'+(Al[k]==null?'–':pc(Al[k]))+'</td><td>'+(H[k]==null?'–':pc(H[k]))+'</td><td>'+(A[k]==null?'–':pc(A[k]))+'</td><td>'+(L5[k]==null?'–':pc(L5[k]))+'</td></tr>';
+ box.innerHTML='<div class="sum"><div><span>Tabellplats</span><b>'+(pos||'–')+'</b><small class="note">'+(me?me.p+' p på '+me.n+' matcher, målskillnad '+(me.gd>0?'+':'')+me.gd:'')+'</small></div><div><span>Form (senast först)</span><b class="fms">'+form+'</b></div>'+str+
+  (nx?'<div><span>Nästa match</span><b style="font-size:20px">'+esc(nx.h+' – '+nx.a)+'</b><small class="note">'+esc(nice(nx.d)+' '+se(nx.t))+' · <a href="#analys" data-nx="1">Analysera</a></small></div>':'')+'</div>'+
+  '<h3 style="margin-top:22px">Snitt per match</h3><div class="scroll"><table><thead><tr><th></th><th>Alla</th><th>Hemma</th><th>Borta</th><th>Senaste 5</th></tr></thead><tbody>'+
+  row('Gjorda mål','gf',2)+row('Insläppta mål','ga',2)+row('xG för','xf',2)+row('xG mot','xa',2)+row('Skott','sf')+row('Skott på mål','stf')+row('Hörnor för','cf')+row('Hörnor mot','ca')+row('Hörnor totalt','ct')+row('Kort (eget lag)','kf')+row('Kort totalt','kt')+row('Poäng','pts',2)+
+  pr('Över 2,5 mål','o25')+pr('Båda gör mål','btts')+pr('Hållit nollan','cs')+pr('Över 9,5 hörnor','c95')+pr('Över 3,5 kort','k35')+'</tbody></table></div>'+
+  '<h3 style="margin-top:22px">Senaste matcherna</h3><div class="scroll"><table class="stack"><thead><tr><th>Datum</th><th>Match</th><th>Resultat</th><th>Hörnor</th><th>Kort</th></tr></thead><tbody>'+
+  all.slice(0,10).map(m=>'<tr><td>'+esc(nice(m.d))+'</td><td>'+esc(m.h+' – '+m.a)+'</td><td><b>'+m.hg+'–'+m.ag+'</b></td><td>'+(m.hc==null?'–':m.hc+'–'+m.ac)+'</td><td>'+(m.hy==null?'–':add(m.hy,m.hr)+'–'+add(m.ay,m.ar))+'</td></tr>').join('')+'</tbody></table></div>'+
+  '<h3 style="margin-top:22px">Truppen</h3><div id="lag-pl"><p class="note">Laddar spelare …</p></div>';
+ box.querySelector('[data-nx]')?.addEventListener('click',e=>{e.preventDefault();S.lg=c;S.h=nx.h;S.a=nx.a;persist();render();go('analys')});
+ const X=await loadRaw(c);if(TS.lg!==c||TS.team!==t)return;
+ const pb=$('#lag-pl');
+ if(!X||!X.length){pb.innerHTML='<p class="note">Ingen spelardata för den här ligan än.</p>';return}
+ const tn=matchTeam(t,[...new Set(X.map(r=>r.team))]);if(!tn){pb.innerHTML='<p class="note">Hittade inte laget i spelardatan.</p>';return}
+ const P={};for(const r of X){if(r.team!==tn||!(r.min>0))continue;const p=P[r.pid??r.name]??={pid:r.pid,name:r.name,pos:r.pos,apps:0,st:0,min:0,g:0,xg:0,sot:0,sh:0,yc:0,fo:0,tk:0,last:''};
+  p.apps++;if(!r.sub)p.st++;p.min+=r.min;for(const k of['g','xg','sot','sh','yc','fo','tk'])p[k]+=r[k]||0;if(r.d>p.last)p.last=r.d;if(r.pos)p.pos=r.pos}
+ const L=Object.values(P).sort((a,b)=>b.min-a.min);
+ TS.ptm=tn;
+ pb.innerHTML='<p class="note">Tryck på en spelare för spelarsidan. Per 90 = per 90 spelade minuter.</p><div class="scroll"><table><thead><tr><th>Spelare</th><th>Pos</th><th>Matcher (start)</th><th>Min</th><th>Mål</th><th>xG</th><th>Skott på mål/90</th><th>Skott/90</th><th>Gula</th><th>Fouls/90</th></tr></thead><tbody>'+
+  L.map(p=>'<tr><td class="p"><a href="#profil" data-pid="'+esc(p.pid??p.name)+'">'+esc(p.name)+'</a></td><td>'+(POS[p.pos]||'')+'</td><td>'+p.apps+' ('+p.st+')</td><td>'+p.min+'</td><td>'+p.g+'</td><td>'+f1(p.xg,1)+'</td><td>'+f1(p.sot/p.min*90,2)+'</td><td>'+f1(p.sh/p.min*90,2)+'</td><td>'+p.yc+'</td><td>'+f1(p.fo/p.min*90,1)+'</td></tr>').join('')+'</tbody></table></div>';
+ pb.onclick=e=>{const a=e.target.closest('a[data-pid]');if(!a)return;e.preventDefault();TS.pid=a.dataset.pid;go('profil')};
+}
+async function renderProfile(){
+ const box=$('#profbox');if(!box)return;
+ if(!TS.pid||!TS.lg){box.innerHTML='<p class="note">Välj en spelare från en lagsida.</p>';return}
+ const X=await loadRaw(TS.lg);if(!X){box.innerHTML='<p class="note">Ingen spelardata.</p>';return}
+ const id=String(TS.pid),mine=X.filter(r=>String(r.pid??r.name)===id).sort((a,b)=>a.d<b.d?1:-1),prev=(X.prevRows||[]).filter(r=>String(r.pid)===id);
+ if(!mine.length){box.innerHTML='<p class="note">Hittade inte spelaren.</p>';return}
+ const byM={};for(const r of X)(byM[r.m]??=new Set()).add(r.team);
+ const p0=mine[0],played=mine.filter(r=>r.min>0);
+ const tot=(rows,k)=>rows.reduce((s,r)=>s+(r[k]||0),0),mins=rows=>tot(rows,'min');
+ const per90=(rows,k)=>mins(rows)?tot(rows,k)/mins(rows)*90:null;
+ $('#prof-h').textContent=p0.name;$('#prof-s').textContent=(POS[p0.pos]||'')+' · '+p0.team+' · '+(DB.lg[TS.lg]?.name||'');
+ const K=[['Mål','g'],['xG','xg'],['Skott på mål','sot'],['Skott','sh'],['Gula kort','yc'],['Fouls begångna','fo'],['Fouls dragna','fd'],['Tacklingar','tk'],['Nyckelpassningar','kp']];
+ const recent=played.slice(0,5);
+ const bars=played.slice(0,15).reverse(),mx=Math.max(1,...bars.map(r=>r.sh||0));
+ const svg='<svg viewBox="0 0 '+(bars.length*24)+' 90" style="width:100%;max-width:'+(bars.length*34)+'px;height:110px" role="img" aria-label="Skott och skott på mål per match">'+bars.map((r,i)=>{const h1=(r.sh||0)/mx*70,h2=(r.sot||0)/mx*70;
+  return'<rect x="'+(i*24+4)+'" y="'+(78-h1)+'" width="16" height="'+h1+'" rx="2" fill="var(--line)"/><rect x="'+(i*24+4)+'" y="'+(78-h2)+'" width="16" height="'+h2+'" rx="2" fill="var(--card)"/>'+(r.yc?'<rect x="'+(i*24+9)+'" y="82" width="6" height="8" rx="1" fill="#f5c400"/>':'')}).join('')+'</svg>';
+ box.innerHTML='<div class="sum"><div><span>Matcher (start)</span><b>'+played.length+' ('+played.filter(r=>!r.sub).length+')</b></div><div><span>Minuter</span><b>'+mins(played)+'</b></div><div><span>Mål / xG</span><b>'+tot(played,'g')+' / '+f1(tot(played,'xg'),1)+'</b></div><div><span>Gula kort</span><b>'+tot(played,'yc')+'</b></div></div>'+
+  '<h3 style="margin-top:22px">Per 90 minuter</h3><div class="scroll"><table><thead><tr><th></th><th>Säsongen</th><th>Senaste 5</th>'+(prev.length?'<th>Förra säsongen</th>':'')+'</tr></thead><tbody>'+
+  K.map(([l,k])=>'<tr><td>'+l+'</td><td>'+fmt(per90(played,k),2)+'</td><td>'+fmt(per90(recent,k),2)+'</td>'+(prev.length?'<td>'+fmt(per90(prev.filter(r=>r.min>0),k),2)+'</td>':'')+'</tr>').join('')+'</tbody></table></div>'+
+  '<h3 style="margin-top:22px">Skott per match</h3><p class="note">Grått = skott, mintgrönt = skott på mål, gult märke = gult kort. Äldst till vänster.</p>'+svg+
+  '<h3 style="margin-top:22px">Match för match</h3><div class="scroll"><table class="stack"><thead><tr><th>Datum</th><th>Mot</th><th>Min</th><th>Mål</th><th>xG</th><th>Skott (på mål)</th><th>Gula</th><th>Fouls</th></tr></thead><tbody>'+
+  mine.map(r=>{const opp=[...(byM[r.m]||[])].find(x=>x!==r.team)||'';return'<tr><td>'+esc(nice(r.d))+'</td><td>'+(r.home===1?'':'@ ')+esc(opp)+'</td><td>'+(r.min||0)+(r.sub&&r.min?' <small class="note">in</small>':'')+'</td><td>'+(r.g||0)+'</td><td>'+(r.xg==null?'–':f1(r.xg,2))+'</td><td>'+(r.sh||0)+' ('+(r.sot||0)+')</td><td>'+(r.yc||0)+'</td><td>'+(r.fo??'–')+'</td></tr>'}).join('')+'</tbody></table></div>';
+}
+function lagBind(){
+ $('#lag-lg').onchange=e=>{TS.lg=e.target.value;TS.team=null;renderTeam()};
+ $('#lag-t').onchange=e=>{TS.team=e.target.value;renderTeam()};
+ $('#prof-back').onclick=e=>{e.preventDefault();go('lag')};
+}
+
 /* ---------- Dagens värdelista ----------
    Hörnor: hörnmodellen (lagstyrka på tre säsonger, negativ binomial) mot bästa odds hos svenska bolag.
    Den slog spelbolagen i ett första test på 152 toppligamatcher, men det är inte säkerställt.
@@ -921,7 +1008,7 @@ async function renderPl(){
   const id='pl-'+(home?'h':'a');
   const cell=(r,k)=>{const i=PLV.push({pid:r.p.pid,name:r.p.name,team:tn,m:k,p:r.pr[k]})-1;const v=r.pr[k];return'<td><button class="pp'+(v>=0.5&&k!=='card'||k==='card'&&v>=0.3?' hot':'')+'" data-pp="'+i+'">'+pc(v)+'</button></td>'};
   const tr=(r,i)=>'<tr'+(i>=12?' data-x hidden':'')+'><td class="p">'+esc(r.p.name)+(r.flags.length?'<small class="flag">'+esc(r.flags.join(' · '))+'</small>':'')+'</td><td>'+(POS[r.p.pos]||'')+'</td><td>'+(L?(r.st==='start'?'Start':'Bänk'):r.p.rec5+' av 5')+'</td>'+['goal','sot1','sot2','sh2','card'].map(k=>cell(r,k)).join('')+'</tr>';
-  return'<div><h3>'+esc(team)+'</h3><p class="note">'+D.T.n+' matcher i spelardatan · lagets förväntade mål '+f1(lam,2)+(O?' · motståndaren släpper till '+(fSot>=1?'+':'')+f1((fSot-1)*100,0)+' % skott på mål mot snittet':'')+'</p>'+
+  return'<div><h3><a href="#lag" data-lag="'+esc(team)+'" style="color:inherit">'+esc(team)+'</a></h3><p class="note">'+D.T.n+' matcher i spelardatan · lagets förväntade mål '+f1(lam,2)+(O?' · motståndaren släpper till '+(fSot>=1?'+':'')+f1((fSot-1)*100,0)+' % skott på mål mot snittet':'')+'</p>'+
    (tnote?'<p class="note">'+tnote+'</p>':'')+(miss.length?'<p class="note warn">'+(L?'Ordinarie som inte startar: ':'Ordinarie som inte spelade senast: ')+esc(miss.join(', '))+'</p>':'')+
    '<div class="scroll"><table id="'+id+'"><thead><tr><th>Spelare</th><th>Pos</th><th>'+(L?'Elva':'Start senaste 5')+'</th><th>Gör mål</th><th>1+ på mål</th><th>2+ på mål</th><th>2+ skott</th><th>Kort</th></tr></thead><tbody>'+rows.map(tr).join('')+'</tbody></table></div>'+(rows.length>12?'<button class="ghost more" data-t="'+id+'">Visa alla '+rows.length+' spelare</button>':'')+'</div>'};
  const luL=lu?[lu.home,lu.away]:[null,null];const BBL=[];
@@ -930,7 +1017,7 @@ async function renderPl(){
   (lu?'Chanserna utgår från de släppta startelvorna. ':'Startelvorna är inte släppta än, så chanserna gäller om spelaren startar. De hämtas ungefär en timme före avspark. ')+
   (KMKT.mu?'Kortchansen är skalad så att lagens summa stämmer med spelbolagens väntade '+f1(KMKT.mu,1)+' kort i matchen. ':'')+'Kort väger ihop spelarens gula kort, fouls och tacklingar, och justeras för matchläget (underdogs och bortalag får fler kort) och för '+(der?'derbyt (+'+f1(((RT?.derby_cards||1.18)-1)*100,0)+' %) och ':'')+'motståndarna: försvarare mot hur mycket motståndarnas anfallare dribblar, övriga mot hur många frisparkar motståndarna drar på sig. Tryck på en procentsats för att logga spelet.'+
   (LG.fresh?'':' Fouls och dribblingar per spelare fylls på de närmaste dagarna.')+'</p>';
- box.onclick=e=>{const b=e.target.closest('button[data-t]');if(b){document.querySelectorAll('#'+b.dataset.t+' tr[data-x]').forEach(t=>t.hidden=false);b.remove();return}
+ box.onclick=e=>{const lk=e.target.closest('a[data-lag]');if(lk){e.preventDefault();TS.lg=S.lg;TS.team=lk.dataset.lag;go('lag');return}const b=e.target.closest('button[data-t]');if(b){document.querySelectorAll('#'+b.dataset.t+' tr[data-x]').forEach(t=>t.hidden=false);b.remove();return}
   const q=e.target.closest('button[data-pp]');if(!q)return;const v=PLV[+q.dataset.pp];
   openBet({mk:'P',div:S.lg,h:S.h,a:S.a,d:fx?.d||TODAY,p:v.p,pl:{pid:v.pid,name:v.name,team:v.team,m:v.m},label:v.name+' '+PMK[v.m]+' ('+S.h+' – '+S.a+')'})};
 }
@@ -1173,12 +1260,12 @@ function renderLb(){
 function lbBind(){addEventListener('hashchange',show);show();$('#lb-k').onchange=e=>{LB.k=e.target.value;renderLb()};$('#lb-p').onchange=e=>{LB.p=e.target.value;renderLb()}}
 
 /* ---------- Översikt och flikar ---------- */
-const VIEWS=['oversikt','vardelista','matcher','analys','stryktipset','spel','topp','data'],OLD={top:'analys',kommande:'matcher',varde:'analys',spelare:'analys',form:'analys',tabell:'analys'};
+const VIEWS=['oversikt','vardelista','matcher','analys','lag','profil','stryktipset','spel','topp','data'],OLD={top:'analys',kommande:'matcher',varde:'analys',spelare:'analys',form:'analys',tabell:'analys'};
 function go(v){if(location.hash!=='#'+v)location.hash=v;else show()}
 function show(){let v=(location.hash||'').slice(1);v=OLD[v]||v;if(!VIEWS.includes(v))v='oversikt';
  document.querySelectorAll('[data-view]').forEach(e=>{e.hidden=e.dataset.view!==v});
  document.querySelectorAll('#tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+v){a.setAttribute('aria-current','page');a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current')});
- window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest();if(v==='vardelista')renderVL()}
+ window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest();if(v==='vardelista')renderVL();if(v==='lag')renderTeam();if(v==='profil')renderProfile()}
 function ovVal(){
  const L=DB.fx.filter(f=>!started(f)&&DB.lg[f.div]).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1).slice(0,8);
  $('#ov-val').innerHTML=L.length?L.map((f,i)=>{const m=mktProb(f);return'<li><button data-i="'+i+'"><b>'+esc(f.h+' – '+f.a)+'</b><span class="tag">'+(m['1']!=null?pc(m['1'])+' · '+pc(m.X)+' · '+pc(m['2']):'')+'</span><small>'+esc(nice(f.d)+' '+se(f.t)+' · '+(DB.lg[f.div]?.name||f.div))+'</small></button></li>'}).join('')
@@ -1204,7 +1291,7 @@ function ovRest(){
 function persist(){ST.set('vb.sel',S)}
 function render(){
  if(!Object.keys(DB.lg).length){$('#mt').textContent='Ingen data än';$('#msub').textContent='Datan hämtas automatiskt varje natt. Du kan också dra in filer längre ner.';renderData();return}
- if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderPl();renderForm();renderTab();renderData();renderStk();ovVal();ovRest();if(!$('#vardelista').hidden)renderVL()}
+ if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderPl();renderForm();renderTab();renderData();renderStk();ovVal();ovRest();if(!$('#vardelista').hidden)renderVL();if(!$('#lag').hidden)renderTeam()}
 
 $('#lg').onchange=e=>{S.lg=e.target.value;S.h='';S.a='';persist();render()};
 $('#th').onchange=e=>{S.h=e.target.value;persist();render()};
@@ -1220,7 +1307,7 @@ const dz=$('#drop');
 ['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
 dz.addEventListener('drop',e=>{const f=[...(e.dataTransfer?.files||[])];if(f.length)files(f)});
 $('#wipe').onclick=()=>{try{localStorage.removeItem('vb.lg');localStorage.removeItem('vb.fx')}catch(e){}location.reload()};
-stkBind();betBind();lbBind();vlBind();
+stkBind();betBind();lbBind();vlBind();lagBind();
 boot().then(fbInit);
 }
 </script>
