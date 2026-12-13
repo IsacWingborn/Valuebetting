@@ -1,5 +1,5 @@
 {
-"updated": "2026-12-13T16:38:11Z",
+"updated": "2026-12-13T16:44:56Z",
 "files": [
 "B1_2122.json",
 "B1_2223.json",
@@ -19,6 +19,12 @@
 "D2_2425.json",
 "D2_2526.json",
 "D2_2627.json",
+"DNK_2021-2022.json",
+"DNK_2022-2023.json",
+"DNK_2023-2024.json",
+"DNK_2024-2025.json",
+"DNK_2025-2026.json",
+"DNK_2026-2027.json",
 "E0_2122.json",
 "E0_2223.json",
 "E0_2324.json",
@@ -152,7 +158,5 @@
 "T1_2526.json",
 "T1_2627.json"
 ],
-"errors": [
-"DNK: [Errno 2] No such file or directory: '/home/runner/work/Valuebetting/Valuebetting/scripts/../docs/data/hist/DNK_2021/2022.json'"
-]
+"errors": []
 }
