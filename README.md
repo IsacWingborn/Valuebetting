@@ -1,4 +1,4 @@
-# Valuebetting
+# IW BET
 
 En egen sida för att analysera fotbollsmatcher och hitta värde i oddsen.
 

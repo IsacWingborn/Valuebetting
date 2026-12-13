@@ -4,12 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Valuebetting-analys</title>
+<title>IW BET</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1433'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='700' font-size='26' text-anchor='middle' fill='%232ee6a6'%3EIW%3C/text%3E%3C/svg%3E">
+<meta name="theme-color" content="#0d1433">
 <meta name="claude:search" content="Ett analysverktyg för fotbollsmatcher och valuebetting. Välj liga och lag eller en kommande match och se snitt för mål, xG, hörnor, kort och skott, en Poisson-modell med sannolikheter för 1X2, över/under, båda gör mål, hörnor och kort, samt värde mot dina odds och Svenska Spels streck. Spelarstatistik visar chans för målskytt, skott på mål och kort per spelare. Har också en stryktipsvy med systemförslag och en logg för egna spel med inloggning och en topplista för kompisar. Flikar för översikt, matcher, matchanalys, stryktipset, mina spel, topplista och data. Matchstatistik från football-data.co.uk laddas in som CSV. Ser ut som en tv-grafik på en gräsplan med gula kort-accenter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1410);--ink:light-dark(#0f1f18,#e6eee9);--mut:light-dark(#56675e,#9db0a6);--line:light-dark(#dbe4de,#233229);--soft:light-dark(#f1f5f2,#111d17);--pitch:light-dark(#0e5a36,#0a3f26);--pitch2:light-dark(#0f6139,#0b4529);--chalk:#f5f8f3;--card:#ffd400;--cardink:#1a1600;--bad:light-dark(#b3261e,#ff8a80);--win:light-dark(#0e6b3f,#5fd39a)}
+/* IW BET: djup marinblå med mintgrön accent */
+:root{color-scheme:light dark;--bg:light-dark(#f5f7fc,#070b19);--panel:light-dark(#ffffff,#0d1430);--ink:light-dark(#0e1530,#e9edf8);--mut:light-dark(#5a6483,#97a2c2);--line:light-dark(#dfe3ef,#1e2747);--soft:light-dark(#eef1f9,#111a3a);--pitch:#0d1433;--pitch2:#1c2563;--chalk:#f4f6fd;--card:#2ee6a6;--cardink:#03261a;--acc:light-dark(#0a8a63,#3ef0b4);--bad:light-dark(#c2334d,#ff8fa3);--win:light-dark(#0a8a63,#4fe3b0)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -36,15 +39,15 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 </head>
 <body>
 <style>
-.tabs{position:sticky;top:0;z-index:20;background:var(--pitch);border-bottom:1px solid rgb(0 0 0/.2);display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,12px);scrollbar-width:none}
+.tabs{position:sticky;top:0;z-index:20;background:linear-gradient(90deg,var(--pitch),var(--pitch2));border-bottom:1px solid rgb(255 255 255/.08);box-shadow:0 6px 20px rgb(7 11 25/.25);display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,12px);scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tabs a{flex:none;color:var(--chalk);text-decoration:none;padding:10px 14px;border-radius:999px;font-weight:600;font-size:16px;white-space:nowrap}
-.tabs a:hover{background:rgb(0 0 0/.18)}
+.tabs a:hover{background:rgb(255 255 255/.08)}
 .tabs a[aria-current=page]{background:var(--card);color:var(--cardink)}
-.brand{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:22px;color:var(--chalk);padding:6px 10px 6px 0;flex:none}
+.brand{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:24px;letter-spacing:.04em;color:var(--chalk);padding:6px 12px 6px 0;flex:none;display:flex;align-items:center;gap:6px}.brand b{color:var(--card)}.brand i{width:8px;height:8px;border-radius:50%;background:var(--card);box-shadow:0 0 10px var(--card)}
 #oversikt{padding-top:clamp(20px,3vw,40px)}
 .ov{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
-.card{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:8px;align-content:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px rgb(14 21 48/.04),0 8px 24px rgb(14 21 48/.05);padding:16px 18px;display:grid;gap:8px;align-content:start}
 .card h3{font-size:26px}
 .card .go{justify-self:start;text-decoration:none;color:var(--ink);font-weight:600;border:1px solid var(--line);border-radius:8px;padding:10px 14px;background:var(--soft)}
 .card .go:hover{border-color:var(--pitch)}
@@ -57,7 +60,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 .wide{grid-column:1/-1}
 </style>
 <nav class="tabs" id="tabs" aria-label="Delar av sidan">
- <span class="brand">Valuebetting</span>
+ <span class="brand"><i></i>IW <b>BET</b></span>
  <a href="#oversikt">Översikt</a><a href="#matcher">Matcher</a><a href="#analys">Matchanalys</a><a href="#stryktipset">Stryktipset</a><a href="#spel">Mina spel</a><a href="#topp">Topplista</a><a href="#data">Data</a>
 </nav>
 <section class="band" id="oversikt" data-view="oversikt" style="background:var(--soft)">
@@ -81,34 +84,33 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 
 
 <style>
-#top{background:repeating-linear-gradient(90deg,var(--pitch) 0 9%,var(--pitch2) 9% 18%);color:var(--chalk);position:relative;overflow:hidden}
-#top::after{content:"";position:absolute;left:50%;top:-40px;bottom:-40px;border-left:2px solid rgb(255 255 255/.14);pointer-events:none}
+#top{background:radial-gradient(700px 320px at 88% -10%,rgb(46 230 166/.16),transparent 65%),radial-gradient(600px 300px at 0% 110%,rgb(120 90 255/.18),transparent 60%),linear-gradient(135deg,var(--pitch) 0%,var(--pitch2) 100%);color:var(--chalk);position:relative;overflow:hidden}
 #top .wrap{position:relative;z-index:1}
 .nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}.nav a{color:var(--chalk);text-decoration:none;background:rgb(0 0 0/.22);padding:9px 14px;border-radius:999px;font-weight:600}
 .ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0 22px}
-.ctl label{display:grid;gap:4px;font-size:14px;color:rgb(245 248 243/.8)}
-.ctl select{background:#fff;color:#0f1f18;border-color:transparent;width:100%}
+.ctl label{display:grid;gap:4px;font-size:14px;color:rgb(244 246 253/.8)}
+.ctl select{background:#fff;color:#0e1530;border-color:transparent;width:100%}
 .title{font-size:clamp(34px,5vw,52px)}
-.sub{margin:6px 0 0;color:rgb(245 248 243/.82)}
+.sub{margin:6px 0 0;color:rgb(244 246 253/.82)}
 .board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:center;margin-bottom:22px}
 .tm{display:grid;gap:2px}.tm.r{text-align:right}
 .tm b{font-family:"Barlow Condensed",sans-serif;font-size:clamp(22px,3vw,32px);line-height:1.05}
 .tm .xg{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:clamp(44px,7vw,76px);line-height:1}
-.tm small{color:rgb(245 248 243/.78);font-size:14px}
+.tm small{color:rgb(244 246 253/.78);font-size:14px}
 .strip{display:flex;height:46px;border-radius:8px;overflow:hidden;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px}
 .strip span{display:grid;place-items:center;white-space:nowrap;overflow:hidden}
-.s1{background:var(--chalk);color:#0f1f18}.sx{background:rgb(255 255 255/.28)}.s2{background:var(--card);color:var(--cardink)}
+.s1{background:var(--chalk);color:#0e1530}.sx{background:rgb(255 255 255/.22)}.s2{background:var(--card);color:var(--cardink)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
 .chips span{background:rgb(0 0 0/.22);border-radius:999px;padding:4px 12px;font-size:15px}
 .bars{display:grid;gap:7px;background:rgb(0 0 0/.18);border-radius:12px;padding:16px clamp(12px,2vw,22px)}
 .br{display:grid;grid-template-columns:4.2em minmax(0,1fr) 4.2em;gap:10px;align-items:center;font-variant-numeric:tabular-nums}
 .br .v{font-weight:600}.br .v:last-child{text-align:right}
 .br .mid{display:grid;gap:3px}
-.br .lb{text-align:center;font-size:14px;color:rgb(245 248 243/.85)}
+.br .lb{text-align:center;font-size:14px;color:rgb(244 246 253/.85)}
 .br .dual{display:grid;grid-template-columns:1fr 1fr;gap:3px;height:8px}
 .br .dual i{display:block;height:8px;border-radius:4px}
 .br .L{justify-self:end;background:var(--chalk)}.br .R{background:var(--card)}
-.hd{display:flex;justify-content:space-between;font-size:14px;color:rgb(245 248 243/.8);margin-bottom:4px}
+.hd{display:flex;justify-content:space-between;font-size:14px;color:rgb(244 246 253/.8);margin-bottom:4px}
 @media(max-width:640px){.board{grid-template-columns:1fr 1fr}.board .mid{grid-column:1/-1;order:3}}
 </style>
 <header id="top" class="band" data-view="analys">
@@ -247,7 +249,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 .sc{display:grid;gap:4px;text-align:center;align-content:start}
 .sg{display:grid;background:var(--soft);color:var(--ink);border:1px solid var(--line);font-family:"Barlow Condensed",sans-serif;font-size:22px;line-height:1.1}
 .sg small{font-family:Barlow,sans-serif;font-size:13px;color:var(--mut);font-weight:500}
-.sg.on{background:var(--pitch);color:var(--chalk);border-color:var(--pitch)}.sg.on small{color:rgb(245 248 243/.85)}
+.sg.on{background:var(--pitch);color:var(--chalk);border-color:var(--pitch)}.sg.on small{color:rgb(244 246 253/.85)}
 .sc input{text-align:center;min-height:40px;width:100%}
 .sc.hit .sg{box-shadow:0 0 0 3px var(--card)}
 </style>
@@ -295,7 +297,7 @@ dialog input,dialog textarea{width:100%;font:inherit;font-size:16px}
 dialog textarea{min-height:70px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px}
 dialog h3{font-size:26px}
 button.pp{background:none;border:0;padding:2px 4px;font:inherit;color:inherit;text-decoration:underline dotted;cursor:pointer}
-button.pp.hot{color:var(--acc,#b8860b);font-weight:600}
+button.pp.hot{color:var(--acc);font-weight:700}
 small.flag{display:block;color:#b5452f;font-size:12px}
 .note.warn{color:#b5452f}
 </style>
