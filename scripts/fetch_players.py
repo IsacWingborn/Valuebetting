@@ -48,6 +48,7 @@ FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs"
 
 calls = 0
 limit = BUDGET
+QUOTA = {}
 
 
 class OutOfBudget(Exception):
@@ -66,6 +67,9 @@ def api(path, **params):
     time.sleep(PAUSE)
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
+            for k, v in r.headers.items():
+                if "ratelimit" in k.lower():
+                    QUOTA[k.lower()] = v
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", errors="replace")[:300]
@@ -282,6 +286,34 @@ def lineups():
         print(f"Anrop i dag: {calls}")
 
 
+def probe():
+    """Skriver ut kvot, ligornas namn och exempel på odds i loggen (ingen data sparas)."""
+    global limit
+    limit = 60
+    state = load("state.json", {})
+    season = state.get("season") or season_year(dt.date.today())
+    api("/leagues", leagueName="Premier League", countryName="England", season=season)
+    print("KVOT", QUOTA)
+    for country in ["England", "Scotland", "Germany", "Italy", "Spain", "France", "Netherlands", "Belgium",
+                    "Portugal", "Turkey", "Greece", "Sweden", "Norway", "Denmark", "Finland"]:
+        try:
+            ls = as_list(api("/leagues", countryName=country, season=season, limit=100))
+            print("LIGOR", country, [(x.get("id"), x.get("name")) for x in ls][:40])
+        except Exception as e:
+            print("LIGOR", country, "fel", e)
+    mids = sorted(((e[0], m) for m, e in state["leagues"]["E0"]["seen"].items() if e[1]), reverse=True)[:1]
+    up = sorted(state.get("upcoming", {}).items(), key=lambda x: x[1]["kick"])[:1]
+    for mid in [m for _, m in mids] + [m for m, _ in up]:
+        for ot in (None, "prematch"):
+            try:
+                j = api("/odds", matchId=mid, oddsType=ot)
+                txt = json.dumps(j, ensure_ascii=False)
+                print("ODDS", mid, ot, len(txt), txt[:3000])
+            except Exception as e:
+                print("ODDS", mid, ot, "fel", e)
+    print("KVOT EFTER", QUOTA, "anrop", calls)
+
+
 def main():
     if not KEY:
         print("HIGHLIGHTLY_KEY saknas, hoppar över spelarstatistik.")
@@ -389,7 +421,9 @@ def main():
 
 if __name__ == "__main__":
     try:
-        if len(sys.argv) > 1 and sys.argv[1] == "lineups":
+        if len(sys.argv) > 1 and sys.argv[1] == "probe":
+            probe()
+        elif len(sys.argv) > 1 and sys.argv[1] == "lineups":
             if KEY:
                 lineups()
             else:
