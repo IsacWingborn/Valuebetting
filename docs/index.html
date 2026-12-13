@@ -2,11 +2,17 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>IW BET</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1433'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='700' font-size='26' text-anchor='middle' fill='%232ee6a6'%3EIW%3C/text%3E%3C/svg%3E">
 <meta name="theme-color" content="#0d1433">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="IW BET">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="claude:search" content="Ett analysverktyg för fotbollsmatcher och valuebetting. Välj liga och lag eller en kommande match och se snitt för mål, xG, hörnor, kort och skott, en Poisson-modell med sannolikheter för 1X2, över/under, båda gör mål, hörnor och kort, samt värde mot dina odds och Svenska Spels streck. Spelarstatistik visar chans för målskytt, skott på mål och kort per spelare. Har också en stryktipsvy med systemförslag och en logg för egna spel med inloggning och en topplista för kompisar. Flikar för översikt, matcher, matchanalys, stryktipset, mina spel, topplista och data. Matchstatistik från football-data.co.uk laddas in som CSV. Ser ut som en tv-grafik på en gräsplan med gula kort-accenter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
@@ -39,7 +45,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 </head>
 <body>
 <style>
-.tabs{position:sticky;top:0;z-index:20;background:linear-gradient(90deg,var(--pitch),var(--pitch2));border-bottom:1px solid rgb(255 255 255/.08);box-shadow:0 6px 20px rgb(7 11 25/.25);display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,12px);scrollbar-width:none}
+.tabs{position:sticky;top:0;z-index:20;padding-top:max(8px,env(safe-area-inset-top)) !important;background:linear-gradient(90deg,var(--pitch),var(--pitch2));border-bottom:1px solid rgb(255 255 255/.08);box-shadow:0 6px 20px rgb(7 11 25/.25);display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,12px);scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tabs a{flex:none;color:var(--chalk);text-decoration:none;padding:10px 14px;border-radius:999px;font-weight:600;font-size:16px;white-space:nowrap}
 .tabs a:hover{background:rgb(255 255 255/.08)}
