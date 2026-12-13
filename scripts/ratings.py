@@ -160,7 +160,11 @@ def markets(M):
 # Kort skattas som lagets kortbenägenhet och motståndarens förmåga att dra på sig kort.
 # Parametrarna valdes i bakåttest på 2024/25 och kontrollerades på 2025/26 och 2026/27.
 SIDE = {"corners": {"half": 240.0, "beta": 0.5, "ridge": 4.0, "prom": 0.0, "rho": 0.0, "disp": 1.2},
-        "cards": {"half": 240.0, "beta": 0.0, "ridge": 15.0, "prom": 0.0, "rho": 0.0, "disp": 1.15}}
+        "cards": {"half": 240.0, "beta": 0.0, "ridge": 15.0, "prom": 0.0, "rho": 0.0, "disp": 1.05}}
+# Kortnivån skiftar mellan säsonger (nya domardirektiv). Den här säsongens faktiska kort jämförs med
+# modellens väntade, krympt som om det fanns 120 extra matcher på modellens nivå. Domarjustering
+# testades men gjorde modellen sämre (för få matcher per domare och säsong) och används inte.
+SEASON_K = 120
 DERBY_CARDS = 1.18  # derbyn gav cirka 20 % fler kort än väntat i bakåttestet (233 matcher)
 
 
@@ -196,7 +200,17 @@ def latest(code):
     for kind, p in SIDE.items():
         S = side_matches(M, kind)
         if len(S) >= 300 and sum(1 for m in S if m["season"] == S[-1]["season"]) >= 20:
-            out[kind] = dict(fit_latest(S, code, {k: v for k, v in p.items() if k != "disp"}), disp=p["disp"])
+            r = fit_latest(S, code, {k: v for k, v in p.items() if k != "disp"})
+            r["disp"] = p["disp"]
+            if kind == "cards":
+                cur = [m for m in S if m["season"] == S[-1]["season"]]
+                exp = [math.exp(r["c"] + r["h"] + r["t"][m["h"]][0] + r["t"][m["a"]][1]) + math.exp(r["c"] + r["t"][m["a"]][0] + r["t"][m["h"]][1])
+                       for m in cur if m["h"] in r["t"] and m["a"] in r["t"]]
+                act = [m["hg"] + m["ag"] for m in cur if m["h"] in r["t"] and m["a"] in r["t"]]
+                if exp:
+                    mb = sum(exp) / len(exp)
+                    r["season"] = round((sum(act) + SEASON_K * mb) / (sum(exp) + SEASON_K * mb), 4)
+            out[kind] = r
     L = League(M, code=code)
     today = days(max(m["d"] for m in M)) + 1
     x = L.fit(today, L.seasons[-1])

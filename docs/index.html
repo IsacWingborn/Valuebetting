@@ -396,7 +396,7 @@ footer li{margin-bottom:6px}
    <li>Inställningarna valdes på säsongen 2024/25 och kontrollerades sedan på 2025/26 och den här säsongen, så att de inte bara passar en säsong.</li>
    <li>För lag som saknas i lagstyrkemodellen räknas hörnor och kort på den här säsongens matcher: hemmalaget på sina hemmamatcher och bortalaget på sina bortamatcher, jämfört med ligans snitt.</li>
    <li>Förväntade mål, hörnor och kort fördelas med Poisson. Det är en förenklad modell. Hörnor och kort varierar oftast mer än Poisson antar, så modellen kan underskatta chansen för väldigt höga och låga utfall.</li>
-   <li>Kort är gula plus röda. Om domaren för matchen är känd justeras korten efter domarens snitt i ligan.</li>
+   <li>Kort är gula plus röda. Kortnivån justeras efter hur många kort ligan har delat ut den här säsongen jämfört med tidigare. Domarens snitt visas men räknas inte in: i bakåttestet blev modellen sämre med domarjustering, eftersom en domare dömer för få matcher per säsong. Finns kortodds skalas spelarnas kortchans mot spelbolagens väntade antal kort, eftersom kortoddsen var träffsäkrare än vår lagmodell.</li>
    <li>Värde = rättvis chans × ditt odds − 1. Rättvist odds = 1 / rättvis chans. Marknadens chans räknas från snittoddsen med power-metoden, som tar bort spelbolagens marginal.</li>
    <li>Även den nya modellen är något mindre träffsäker än spelbolagens stängningsodds. Bakåttestet visade också att en blandning av modell och odds inte blev bättre än oddsen ensamma. Därför räknas rättvist odds från marknaden när det finns. Modellen är mest användbar för hörnor och kort, där det inte finns odds i datan, och som stöd när du läser matchen. Den stora fördelen i Stryktipset kommer från att jämföra oddsens chans med strecken.</li>
    <li>Hörnor och kort räknas med samma lagstyrkemodell som målen, på upp till tre säsonger. Hörnorna blandas med lagens skott. Båda varierar mer än Poisson, så sidan använder negativ binomial. I bakåttestet slog kortmodellen ligasnittet med drygt 1 %, hörnmodellen bara knappt. Derbyn gav cirka 20 % fler kort än väntat, och det räknas in.</li>
@@ -526,10 +526,11 @@ function model(c,H,A,n,b,ref){
  // Hörnor och kort från flera säsonger när båda lagen finns i lagstyrkemodellen.
  const gC=RT?.leagues?.[c]?.corners,gK=RT?.leagues?.[c]?.cards;let cd=1,kd=1;
  if(gC?.t?.[H]&&gC.t[A]){ch=Math.exp(gC.c+gC.h+gC.t[H][0]+gC.t[A][1]);ca=Math.exp(gC.c+gC.t[A][0]+gC.t[H][1]);cd=gC.disp||1}
- if(gK?.t?.[H]&&gK.t[A]){kh=Math.exp(gK.c+gK.h+gK.t[H][0]+gK.t[A][1]);ka=Math.exp(gK.c+gK.t[A][0]+gK.t[H][1]);kd=gK.disp||1}
+ if(gK?.t?.[H]&&gK.t[A]){const sf=gK.season||1;kh=Math.exp(gK.c+gK.h+gK.t[H][0]+gK.t[A][1])*sf;ka=Math.exp(gK.c+gK.t[A][0]+gK.t[H][1])*sf;kd=gK.disp||1}
  const derby=isDerby(H,A);if(derby&&kh!=null){const f=RT?.derby_cards||1.18;kh*=f;ka*=f}
  const rm=ref?M.filter(m=>m.ref===ref):[];let rf=1,ravg=null;
- if(rm.length&&kh!=null){const tot=rm.map(m=>add(add(m.hy,m.hr),add(m.ay,m.ar)));ravg=meanOf(tot,x=>x);rf=str(tot,mu.hk+mu.ak,10);kh*=rf;ka*=rf}
+ // Domarens snitt visas, men räknas inte in: i bakåttestet blev kortmodellen sämre med domarjustering.
+ if(rm.length&&kh!=null){const tot=rm.map(m=>add(add(m.hy,m.hr),add(m.ay,m.ar)));ravg=meanOf(tot,x=>x)}
  // Mål: lagstyrkemodellen från flera säsonger när båda lagen finns i den.
  const g=RT?.leagues?.[c],th=g?.t?.[H],ta=g?.t?.[A];let lh2=lh,la2=la,rho=0,src='säsong';
  if(th&&ta){lh2=Math.exp(g.c+g.h+th[0]+ta[1]);la2=Math.exp(g.c+ta[0]+th[1]);rho=g.rho;src='flera säsonger'}
@@ -660,6 +661,15 @@ async function loadPl(code){
  return PL[code];
 }
 const POS={G:'MV',D:'B',M:'MF',F:'A'};
+/* Spelbolagens väntade antal kort: det medelvärde som bäst återskapar deras chans på alla kortlinor.
+   Spelarnas kortchans skalas så att lagens summa stämmer med det, eftersom kortoddsen i bakåttestet
+   var träffsäkrare än vår lagmodell. Utan kortodds används modellen som den är. */
+let KMKT={f:1,mu:null};
+function cardMarket(){const ho=hlOdds(),mod=(R.kh??0)+(R.ka??0);if(!ho||!mod)return{f:1,mu:null};
+ const L=Object.entries(ho.o).filter(([k,v])=>/^K\d+\.5$/.test(k)&&v.Over&&v.Under).map(([k,v])=>[+k.slice(1),devig([v.Over[0],v.Under[0]])[0]]);
+ if(!L.length)return{f:1,mu:null};let best=null,be=1e9;
+ for(let m=1;m<=9;m+=0.02){const e=L.reduce((s,[l,p])=>s+(over(m,l,R.kd||1)-p)**2,0);if(e<be){be=e;best=m}}
+ return{f:clamp(best/mod,0.7,1.4),mu:best}}
 /* ---------- Spelarprops ----------
    Byggs på varje spelares matcher i Highlightly-datan (raw-filerna):
    per 90 minuter, krympt mot snittet för positionen (som om spelaren hade 450 extra
@@ -718,7 +728,9 @@ async function renderPl(){
  const box=$('#pl'),code=S.lg;const[X]=await Promise.all([loadRaw(code),loadLU(),loadPl(code)]);
  if(code!==S.lg)return;
  if(!X||!X.length){const st=PLI.st?.leagues?.[code];box.innerHTML='<p class="note">'+(st?'Spelarstatistiken samlas in. '+st.done+' matcher klara, '+st.left+' kvar.':'Ingen spelarstatistik för '+esc(DB.lg[code]?.name||code)+' än. Den samlas in varje natt för ligorna i scripts/fetch_players.py.')+'</p>';return}
+ await loadOdds(code);if(code!==S.lg)return;
  const LG=plLeague(X),names=Object.keys(LG.team),fx=curFx(),lu=findLU(S.h,S.a,fx?.d),der=isDerby(S.h,S.a),M=DB.lg[code].m;
+ KMKT=cardMarket();
  const hs=meanOf(M,m=>m.hst),as=meanOf(M,m=>m.ast),hk=meanOf(M,m=>m.hy),ak=meanOf(M,m=>m.ay);
  PLV=[];
  const side=(team,opp,lam,home,L)=>{
@@ -726,7 +738,7 @@ async function renderPl(){
   if(!tn)return'<div><h3>'+esc(team)+'</h3><p class="note">Hittade inte laget i spelardatan.</p></div>';
   const D=plTeam(X,tn,LG),O=LG.team[on],k=6,sh=(v,n,a)=>a?((v+k*a)/(n+k))/a:1;
   const fSot=O?clamp(sh(O.sotA,O.n,LG.lg.sotA),0.7,1.4):1,fFd=O&&LG.fresh?clamp(sh(O.fdF,O.nw,LG.lg.fdF),0.75,1.35):1,fDr=O&&LG.fresh?clamp(sh(O.drF,O.nw,LG.lg.drF),0.75,1.35):1;
-  const venS=hs&&as?(home?hs:as)/((hs+as)/2):1,venC=hk&&ak?(home?hk:ak)/((hk+ak)/2):1,refF=R.rf||1,derF=der?(RT?.derby_cards||1.18):1;
+  const venS=hs&&as?(home?hs:as)/((hs+as)/2):1,venC=hk&&ak?(home?hk:ak)/((hk+ak)/2):1,refF=KMKT.f,derF=der?(RT?.derby_cards||1.18):1;
   const xi=L?new Set(L.xi.map(p=>String(p[0]))):null,xin=L?new Set(L.xi.map(p=>p[1])):null,bn=L?new Set(L.subs.map(p=>String(p[0]))):null,bnn=L?new Set(L.subs.map(p=>p[1])):null;
   const status=p=>!L?null:xi.has(String(p.pid))||xin.has(p.name)?'start':bn.has(String(p.pid))||bnn.has(p.name)?'bänk':'ute';
   let fTeam=1,tnote='';
@@ -757,7 +769,7 @@ async function renderPl(){
  const luL=lu?[lu.home,lu.away]:[null,null];
  box.innerHTML=side(S.h,S.a,R.lh,true,luL[0])+side(S.a,S.h,R.la,false,luL[1])+'<p class="note">'+
   (lu?'Chanserna utgår från de släppta startelvorna. ':'Startelvorna är inte släppta än, så chanserna gäller om spelaren startar. De hämtas ungefär en timme före avspark. ')+
-  'Kort är justerade för domaren'+(der?', derbyt (+'+f1(((RT?.derby_cards||1.18)-1)*100,0)+' %)':'')+' och motståndarna: försvarare mot hur mycket motståndarnas anfallare dribblar, övriga mot hur många frisparkar motståndarna drar på sig. Tryck på en procentsats för att logga spelet.'+
+  (KMKT.mu?'Kortchansen är skalad så att lagens summa stämmer med spelbolagens väntade '+f1(KMKT.mu,1)+' kort i matchen. ':'')+'Kort är justerade för '+(der?'derbyt (+'+f1(((RT?.derby_cards||1.18)-1)*100,0)+' %) och ':'')+'motståndarna: försvarare mot hur mycket motståndarnas anfallare dribblar, övriga mot hur många frisparkar motståndarna drar på sig. Tryck på en procentsats för att logga spelet.'+
   (LG.fresh?'':' Fouls och dribblingar per spelare fylls på de närmaste dagarna.')+'</p>';
  box.onclick=e=>{const b=e.target.closest('button[data-t]');if(b){document.querySelectorAll('#'+b.dataset.t+' tr[data-x]').forEach(t=>t.hidden=false);b.remove();return}
   const q=e.target.closest('button[data-pp]');if(!q)return;const v=PLV[+q.dataset.pp];
