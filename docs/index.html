@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Valuebetting-analys</title>
-<meta name="claude:search" content="Ett analysverktyg för fotbollsmatcher och valuebetting. Välj liga och lag eller en kommande match och se snitt för mål, xG, hörnor, kort och skott, en Poisson-modell med sannolikheter för 1X2, över/under, båda gör mål, hörnor och kort, samt värde mot dina odds och Svenska Spels streck. Spelarstatistik visar chans för målskytt, skott på mål och kort per spelare. Matchstatistik från football-data.co.uk laddas in som CSV. Ser ut som en tv-grafik på en gräsplan med gula kort-accenter.">
+<meta name="claude:search" content="Ett analysverktyg för fotbollsmatcher och valuebetting. Välj liga och lag eller en kommande match och se snitt för mål, xG, hörnor, kort och skott, en Poisson-modell med sannolikheter för 1X2, över/under, båda gör mål, hörnor och kort, samt värde mot dina odds och Svenska Spels streck. Spelarstatistik visar chans för målskytt, skott på mål och kort per spelare. Har också en stryktipsvy med systemförslag och en logg för egna spel med inloggning. Matchstatistik från football-data.co.uk laddas in som CSV. Ser ut som en tv-grafik på en gräsplan med gula kort-accenter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1410);--ink:light-dark(#0f1f18,#e6eee9);--mut:light-dark(#56675e,#9db0a6);--line:light-dark(#dbe4de,#233229);--soft:light-dark(#f1f5f2,#111d17);--pitch:light-dark(#0e5a36,#0a3f26);--pitch2:light-dark(#0f6139,#0b4529);--chalk:#f5f8f3;--card:#ffd400;--cardink:#1a1600;--bad:light-dark(#b3261e,#ff8a80)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1410);--ink:light-dark(#0f1f18,#e6eee9);--mut:light-dark(#56675e,#9db0a6);--line:light-dark(#dbe4de,#233229);--soft:light-dark(#f1f5f2,#111d17);--pitch:light-dark(#0e5a36,#0a3f26);--pitch2:light-dark(#0f6139,#0b4529);--chalk:#f5f8f3;--card:#ffd400;--cardink:#1a1600;--bad:light-dark(#b3261e,#ff8a80);--win:light-dark(#0e6b3f,#5fd39a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -40,6 +40,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 #top{background:repeating-linear-gradient(90deg,var(--pitch) 0 9%,var(--pitch2) 9% 18%);color:var(--chalk);position:relative;overflow:hidden}
 #top::after{content:"";position:absolute;left:50%;top:-40px;bottom:-40px;border-left:2px solid rgb(255 255 255/.14);pointer-events:none}
 #top .wrap{position:relative;z-index:1}
+.nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}.nav a{color:var(--chalk);text-decoration:none;background:rgb(0 0 0/.22);padding:9px 14px;border-radius:999px;font-weight:600}
 .ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0 22px}
 .ctl label{display:grid;gap:4px;font-size:14px;color:rgb(245 248 243/.8)}
 .ctl select{background:#fff;color:#0f1f18;border-color:transparent;width:100%}
@@ -68,6 +69,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 </style>
 <header id="top" class="band">
  <div class="wrap">
+  <nav class="nav"><a href="#top">Match</a><a href="#kommande">Kommande</a><a href="#stryktipset">Stryktipset</a><a href="#spel">Mina spel</a><a href="#data">Data</a></nav>
   <h1 class="title" id="mt">Välj en match</h1>
   <p class="sub" id="msub">Statistik från football-data.co.uk</p>
   <div class="ctl">
@@ -186,6 +188,99 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 .links a:hover{border-color:var(--pitch)}
 #msg{font-weight:600;min-height:1.5em}
 </style>
+<style>
+.skc{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:12px 0}
+.skc label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.skc select{max-width:100%}
+.pri{background:var(--pitch);color:var(--chalk)}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
+.sum div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid}
+.sum>div>span{font-size:14px;color:var(--mut)}.sum b{font-family:"Barlow Condensed",sans-serif;font-size:28px;line-height:1.1}
+.srow{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.sh{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}.sh .mv{margin-left:auto;display:flex;gap:4px}
+.sm{min-height:36px;min-width:36px;padding:4px 8px}
+.cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.sc{display:grid;gap:4px;text-align:center;align-content:start}
+.sg{display:grid;background:var(--soft);color:var(--ink);border:1px solid var(--line);font-family:"Barlow Condensed",sans-serif;font-size:22px;line-height:1.1}
+.sg small{font-family:Barlow,sans-serif;font-size:13px;color:var(--mut);font-weight:500}
+.sg.on{background:var(--pitch);color:var(--chalk);border-color:var(--pitch)}.sg.on small{color:rgb(245 248 243/.85)}
+.sc input{text-align:center;min-height:40px;width:100%}
+.sc.hit .sg{box-shadow:0 0 0 3px var(--card)}
+</style>
+<section class="band" id="stryktipset" style="background:var(--soft)">
+ <div class="wrap">
+  <h2>Stryktipset</h2>
+  <p class="lead">Lägg in kupongens 13 matcher i samma ordning som på kupongen och fyll i strecken. Sidan visar chansen för varje tecken, var folket har streckat fel och föreslår ett system för din budget. Klicka på ett tecken för att ta med eller ta bort det.</p>
+  <div class="skc">
+   <label style="flex:1 1 320px">Lägg till match<select id="sk-add"></select></label>
+   <button class="ghost" id="sk-cur">Lägg till vald match</button>
+  </div>
+  <div class="skc">
+   <label>Budget (kr)<select id="sk-budget"></select></label>
+   <label>Sannolikhet<select id="sk-src"><option value="mix">Modell + odds</option><option value="model">Bara modell</option><option value="odds">Bara odds</option></select></label>
+   <label>Systemförslag<select id="sk-strat"><option value="safe">Störst chans</option><option value="value">Mest värde mot strecken</option></select></label>
+   <button class="pri" id="sk-sug">Föreslå system</button>
+  </div>
+  <div class="sum" id="sk-sum"></div>
+  <p class="note" id="sk-msg" aria-live="polite"></p>
+  <div id="sk-rows"></div>
+  <div class="skc">
+   <button class="ghost" id="sk-copy">Kopiera raden</button>
+   <button class="ghost" id="sk-bet">Spara som spel</button>
+   <button class="ghost" id="sk-clear">Töm kupongen</button>
+  </div>
+  <p class="note">Siffran under strecket är chansen minus strecket i procentenheter. Plus betyder understreckat. Värdeindex jämför ditt system med en genomsnittlig spelare: över 1 betyder att dina rader i snitt ger högre utdelning än folkets när de går in. "Mest värde" väljer tecken efter chans delat med streck och kan bli skrälligt.</p>
+ </div>
+</section>
+
+<style>
+#b-ch{width:100%;height:170px;display:block;margin:6px 0 14px}
+.won{color:var(--win);font-weight:600}.lost{color:var(--bad);font-weight:600}
+.flt{display:flex;flex-wrap:wrap;gap:6px}
+.flt button{background:var(--soft);border:1px solid var(--line);color:var(--ink);font-weight:500}
+.flt button[aria-pressed=true]{background:var(--pitch);color:var(--chalk);border-color:var(--pitch)}
+#b-tab select{min-height:38px;padding:4px 6px}
+.af{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end}
+.af label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.af input{width:100%}
+#auth p{margin:0 0 8px}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);max-width:min(520px,94vw);width:100%;padding:20px}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+dialog form{display:grid;gap:10px}dialog label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+dialog input,dialog textarea{width:100%;font:inherit;font-size:16px}
+dialog textarea{min-height:70px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px}
+dialog h3{font-size:26px}
+</style>
+<section class="band" id="spel">
+ <div class="wrap">
+  <h2>Mina spel</h2>
+  <p class="lead">Logga dina spel och se om värdet håller över tid. Spel på 1X2, mål, hörnor och kort rättas automatiskt när resultatet kommer in, och oddset jämförs med stängningsoddset.</p>
+  <div class="box" id="auth"></div>
+  <div class="sum" id="b-sum"></div>
+  <svg id="b-ch" role="img" aria-label="Resultat över tid"></svg>
+  <div class="skc" style="justify-content:space-between">
+   <div class="flt" id="b-flt"><button data-f="all" aria-pressed="true">Alla</button><button data-f="open" aria-pressed="false">Öppna</button><button data-f="done" aria-pressed="false">Avgjorda</button></div>
+   <div class="flt"><button id="b-new" class="pri">+ Eget spel</button><button id="b-exp">Exportera CSV</button></div>
+  </div>
+  <div class="scroll"><table class="stack" id="b-tab"></table></div>
+ </div>
+</section>
+<dialog id="bd">
+ <form method="dialog" id="bf">
+  <h3>Lägg till spel</h3>
+  <label>Spel<input id="bf-l" required></label>
+  <div class="af">
+   <label>Odds<input id="bf-o" inputmode="decimal"></label>
+   <label>Insats (kr)<input id="bf-s" inputmode="decimal" required></label>
+   <label>Datum<input id="bf-d" type="date"></label>
+   <label id="bf-pw">Utbetalning vid vinst (kr)<input id="bf-p" inputmode="decimal"></label>
+  </div>
+  <p class="note" id="bf-info"></p>
+  <label>Anteckning<textarea id="bf-n"></textarea></label>
+  <div class="skc" style="justify-content:flex-end"><button value="cancel" class="ghost" formnovalidate>Avbryt</button><button value="ok" class="pri" id="bf-ok">Spara</button></div>
+ </form>
+</dialog>
+
 <section class="band" id="data">
  <div class="wrap two">
   <div>
@@ -236,6 +331,7 @@ footer li{margin-bottom:6px}
  </div>
 </footer>
 
+<script src="firebase-config.js"></script>
 <script>
 {
 const FXH='Div,Date,Time,HomeTeam,AwayTeam,Referee,AvgH,AvgD,AvgA,Avg>2.5,Avg<2.5';
@@ -399,9 +495,10 @@ function oddsFor(){return ODDS[key()]||{}}
 function renderMk(){
  const o=oddsFor(),fx=curFx();
  const rows=MK.map(([id,l,f,fk])=>{const p=f(P);if(p==null)return'';const def=o[id]??(fk&&fx?fx[fk]:null);
-  return'<tr><td>'+l+'</td><td>'+pc(p)+'</td><td>'+(p>0.005?f1(1/p,2):'–')+'</td><td><input class="oin" id="o-'+id+'" data-id="'+id+'" inputmode="decimal" value="'+(def!=null?esc(String(def).replace('.',',')):'')+'" aria-label="Odds för '+l+'"></td><td id="v-'+id+'"></td></tr>'}).join('');
- $('#mk').innerHTML='<thead><tr><th>Marknad</th><th>Modell</th><th>Rättvist odds</th><th>Ditt odds</th><th>Värde</th></tr></thead><tbody>'+rows+'</tbody>';
+  return'<tr><td>'+l+'</td><td>'+pc(p)+'</td><td>'+(p>0.005?f1(1/p,2):'–')+'</td><td><input class="oin" id="o-'+id+'" data-id="'+id+'" inputmode="decimal" value="'+(def!=null?esc(String(def).replace('.',',')):'')+'" aria-label="Odds för '+l+'"></td><td id="v-'+id+'"></td><td><button class="ghost sm" data-bet="'+id+'">+ Spel</button></td></tr>'}).join('');
+ $('#mk').innerHTML='<thead><tr><th>Marknad</th><th>Modell</th><th>Rättvist odds</th><th>Ditt odds</th><th>Värde</th><th></th></tr></thead><tbody>'+rows+'</tbody>';
  MK.forEach(([id])=>val(id));
+ $('#mk').onclick=e=>{const b=e.target.closest('button[data-bet]');if(!b)return;const m=MK.find(x=>x[0]===b.dataset.bet);const p=m[2](P);const fx=curFx();openBet({mk:m[0],label:S.h+' – '+S.a+': '+m[1],odds:num($('#o-'+m[0]).value),p,div:S.lg,h:S.h,a:S.a,d:fx?.d||TODAY})};
  $('#mk').oninput=e=>{const i=e.target.closest('input');if(!i)return;const k=key();(ODDS[k]??={})[i.dataset.id]=i.value.trim()===''?'':num(i.value);ST.set('vb.odds',ODDS);val(i.dataset.id)};
  const s=o.s||{};$('#s1').value=s['1']??'';$('#sX').value=s.X??'';$('#s2').value=s['2']??'';renderSk();
  const fxr=fx?.ref||'';
@@ -463,10 +560,185 @@ async function renderPl(){
  box.innerHTML=side(S.h,R.lh)+side(S.a,R.la)+'<p class="note">Senast uppdaterad '+esc(PLI.st?.updated?new Date(PLI.st.updated).toLocaleDateString('sv-SE'):'')+'. Målvakter och spelare som inte spelat de senaste fem veckorna visas inte. Kortchansen är justerad för domaren.</p>';
  box.onclick=e=>{const b=e.target.closest('button[data-t]');if(!b)return;document.querySelectorAll('#'+b.dataset.t+' tr[data-x]').forEach(t=>t.hidden=false);b.remove()};
 }
+/* ---------- Stryktipset ---------- */
+const SG=['1','X','2'];
+let STK=Object.assign({rows:[],budget:384,src:'mix',strat:'safe'},ST.get('vb.stryk',{}));
+const stkSave=()=>ST.set('vb.stryk',STK);
+const BUDGETS=(()=>{const v=new Set();for(let h=0;h<=8;h++)for(let g=0;g<=13;g++){const r=3**h*2**g;if(r<=2000)v.add(r)}return[...v].sort((a,b)=>a-b)})();
+const fxOf=(div,h,a)=>DB.fx.filter(f=>f.div===div&&f.h===h&&f.a===a).sort((x,y)=>x.d<y.d?1:-1)[0];
+function rowProb(r){
+ let pm=null,po=null;const T=DB.lg[r.div]?teams(r.div):[];const fx=fxOf(r.div,r.h,r.a);
+ if(T.includes(r.h)&&T.includes(r.a)){const q=probs(model(r.div,r.h,r.a,+S.n,S.b,fx?.ref));pm={'1':q.p1,X:q.px,'2':q.p2}}
+ const oh=fx?.oh??r.oh,od=fx?.od??r.od,oa=fx?.oa??r.oa;
+ if(oh&&od&&oa){const t=1/oh+1/od+1/oa;po={'1':1/oh/t,X:1/od/t,'2':1/oa/t}}
+ if(STK.src==='model')return pm||po;if(STK.src==='odds')return po||pm;
+ return pm&&po?{'1':(pm['1']+po['1'])/2,X:(pm.X+po.X)/2,'2':(pm['2']+po['2'])/2}:pm||po;
+}
+const rowStreck=r=>{const s={};for(const k of SG){const v=num(r.s?.[k]);if(v==null)return null;s[k]=v}return s};
+function rowResult(r){const M=DB.lg[r.div]?.m;if(!M)return null;const m=M.find(m=>m.h===r.h&&m.a===r.a&&m.d>=r.d);return m?{m,sign:m.hg>m.ag?'1':m.hg===m.ag?'X':'2'}:null}
+function suggest(){
+ const rows=STK.rows,n=rows.length;if(!n)return;
+ const W=rows.map(r=>{const p=rowProb(r)||{'1':1/3,X:1/3,'2':1/3};const s=rowStreck(r);const w=k=>STK.strat==='value'&&s?p[k]/Math.max(s[k],1):p[k];
+  const o=[...SG].sort((a,b)=>w(b)-w(a));return{o1:o[0],o2:SG.filter(k=>k!==o[2]).join(''),v:[Math.log(w(o[0])),Math.log(w(o[0])+w(o[1])),Math.log(w('1')+w('X')+w('2'))]}});
+ const combos=[];for(let h=0;h<=n;h++)for(let g=0;h+g<=n;g++){const R=3**h*2**g;if(R<=STK.budget)combos.push([h,g,R])}
+ const Rmax=Math.max(...combos.map(c=>c[2]));let best=null;
+ for(const[h,g]of combos.filter(c=>c[2]===Rmax)){
+  let dp=new Map([['0,0',{v:0,ch:[]}]]);
+  for(const w of W){const nd=new Map();for(const[k,st]of dp){const[a,b]=k.split(',').map(Number);
+   for(const[c,x,y]of[[0,a,b],[1,a,b+1],[2,a+1,b]]){if(x>h||y>g)continue;const key=x+','+y,v=st.v+w.v[c];if(!nd.has(key)||nd.get(key).v<v)nd.set(key,{v,ch:st.ch.concat(c)})}}dp=nd}
+  const f=dp.get(h+','+g);if(f&&(!best||f.v>best.v))best=f}
+ if(!best)return;
+ rows.forEach((r,i)=>{const c=best.ch[i];r.pick=c===2?'1X2':c===1?W[i].o2:W[i].o1});
+ stkSave();renderStk();
+}
+function stkSummary(){
+ const rows=STK.rows;let R=1,cov=1,vi=1,viOk=true,dec=0,right=0;const all=rows.length>0&&rows.every(r=>r.pick);
+ rows.forEach(r=>{const p=rowProb(r),s=rowStreck(r),k=r.pick||'',res=rowResult(r);R*=k.length||1;
+  if(p)cov*=[...k].reduce((a,x)=>a+p[x],0);else cov=NaN;
+  if(p&&s)vi*=[...k].reduce((a,x)=>a+p[x]/Math.max(s[x],1)*100,0);else viOk=false;
+  if(res){dec++;if(k.includes(res.sign))right++}});
+ const c=cov*100;
+ $('#sk-sum').innerHTML=[['Matcher',rows.length+' av 13'],['Rader',all?R:'–'],['Pris',all?R+' kr':'–'],['Chans 13 rätt',all&&rows.length===13&&!isNaN(c)?(c<0.1?'under 0,1 %':f1(c,1)+' %'):'–'],['Värdeindex',all&&viOk?f1(vi/R,2):'–'],['Rättat',dec?right+' av '+dec:'–']].map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('');
+ return{R,all};
+}
+function renderStk(){
+ const rows=STK.rows,have=new Set(rows.map(r=>r.div+'|'+r.h+'|'+r.a));
+ const up=DB.fx.filter(f=>f.d>=TODAY&&!have.has(f.div+'|'+f.h+'|'+f.a)).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1);
+ const sel=$('#sk-add');sel.innerHTML='<option value="">Välj bland kommande matcher …</option>'+up.map((f,i)=>'<option value="'+i+'">'+esc(nice(f.d)+' '+se(f.t)+' · '+f.h+' – '+f.a+' · '+(DB.lg[f.div]?.name||LN[f.div]||f.div))+'</option>').join('');
+ sel.onchange=()=>{const f=up[+sel.value];if(!f)return;addRow({div:f.div,d:f.d,t:f.t,h:f.h,a:f.a,oh:f.oh,od:f.od,oa:f.oa})};
+ $('#sk-cur').textContent=S.h&&S.a?'Lägg till '+S.h+' – '+S.a:'Lägg till vald match';
+ $('#sk-budget').innerHTML=BUDGETS.map(b=>'<option'+(b===STK.budget?' selected':'')+'>'+b+'</option>').join('');
+ $('#sk-src').value=STK.src;$('#sk-strat').value=STK.strat;
+ $('#sk-rows').innerHTML=rows.length?rows.map((r,i)=>{const p=rowProb(r),pick=r.pick||'',res=rowResult(r);
+  const cell=k=>{const on=pick.includes(k),st=num(r.s?.[k]),d=p&&st!=null?p[k]*100-st:null;
+   return'<div class="sc'+(res&&res.sign===k?' hit':'')+'"><button class="sg'+(on?' on':'')+'" data-i="'+i+'" data-k="'+k+'" aria-pressed="'+on+'">'+k+'<small>'+(p?pc(p[k]):'–')+'</small></button><input inputmode="decimal" data-i="'+i+'" data-s="'+k+'" value="'+esc(r.s?.[k]??'')+'" placeholder="streck %" aria-label="Streck '+k+' match '+(i+1)+'"><span class="'+(d!=null&&d>=5?'pos':'note')+'">'+(d==null?'&nbsp;':(d>0?'+':'')+Math.round(d))+'</span></div>'};
+  return'<div class="srow"><div class="sh"><b>'+(i+1)+'. '+esc(r.h+' – '+r.a)+'</b><span class="note">'+esc(nice(r.d)+(r.t?' '+se(r.t):'')+' · '+(DB.lg[r.div]?.name||LN[r.div]||r.div)+(res?' · slutade '+res.m.hg+'–'+res.m.ag:'')+(p?'':' · saknar data och odds'))+'</span><span class="mv"><button class="ghost sm" data-mv="-1" data-i="'+i+'" aria-label="Flytta upp">↑</button><button class="ghost sm" data-mv="1" data-i="'+i+'" aria-label="Flytta ner">↓</button><button class="ghost sm" data-rm="'+i+'" aria-label="Ta bort">×</button></span></div><div class="cells">'+SG.map(cell).join('')+'</div></div>'}).join('')
+  :'<p class="note">Kupongen är tom. Lägg till matcherna ovan, i samma ordning som på Svenska Spels kupong.</p>';
+ stkSummary();
+}
+function addRow(r){if(STK.rows.length>=13){$('#sk-msg').textContent='Kupongen har redan 13 matcher.';return}STK.rows.push(Object.assign({s:{},pick:null},r));stkSave();renderStk()}
+let clrArm=false,skT=null;
+function stkBind(){
+ $('#sk-rows').onclick=e=>{const b=e.target.closest('button');if(!b)return;const rows=STK.rows;
+  if(b.dataset.k){const r=rows[+b.dataset.i];const p=r.pick||'';const n=p.includes(b.dataset.k)?p.replace(b.dataset.k,''):p+b.dataset.k;r.pick=SG.filter(k=>n.includes(k)).join('')||null}
+  else if(b.dataset.rm!=null)rows.splice(+b.dataset.rm,1);
+  else if(b.dataset.mv){const i=+b.dataset.i,j=i+(+b.dataset.mv);if(j<0||j>=rows.length)return;[rows[i],rows[j]]=[rows[j],rows[i]]}
+  stkSave();renderStk()};
+ $('#sk-rows').oninput=e=>{const t=e.target;if(t.dataset.s==null)return;const r=STK.rows[+t.dataset.i];(r.s??={})[t.dataset.s]=t.value.trim();stkSave();
+  const p=rowProb(r),st=num(t.value),d=p&&st!=null?p[t.dataset.s]*100-st:null,sp=t.nextElementSibling;sp.className=d!=null&&d>=5?'pos':'note';sp.innerHTML=d==null?'&nbsp;':(d>0?'+':'')+Math.round(d);
+  clearTimeout(skT);skT=setTimeout(stkSummary,150)};
+ $('#sk-cur').onclick=()=>{if(!S.h||!S.a)return;const f=fxOf(S.lg,S.h,S.a);addRow({div:S.lg,d:f?.d||TODAY,t:f?.t||'',h:S.h,a:S.a,oh:f?.oh,od:f?.od,oa:f?.oa})};
+ $('#sk-budget').onchange=e=>{STK.budget=+e.target.value;stkSave();stkSummary()};
+ $('#sk-src').onchange=e=>{STK.src=e.target.value;stkSave();renderStk()};
+ $('#sk-strat').onchange=e=>{STK.strat=e.target.value;stkSave()};
+ $('#sk-sug').onclick=suggest;
+ $('#sk-clear').onclick=e=>{if(!clrArm){clrArm=true;e.target.textContent='Klicka igen för att tömma';setTimeout(()=>{clrArm=false;e.target.textContent='Töm kupongen'},3000);return}STK.rows=[];clrArm=false;e.target.textContent='Töm kupongen';stkSave();renderStk()};
+ $('#sk-copy').onclick=async e=>{const t=STK.rows.map((r,i)=>(i+1)+'. '+r.h+' – '+r.a+': '+(r.pick||'?')).join('\n');try{await navigator.clipboard.writeText(t);e.target.textContent='Kopierat!'}catch(x){e.target.textContent='Kunde inte kopiera'}setTimeout(()=>e.target.textContent='Kopiera raden',2000)};
+ $('#sk-bet').onclick=()=>{const{R,all}=stkSummary();if(!all){$('#sk-msg').textContent='Välj tecken för alla matcher först.';return}const d=STK.rows.map(r=>r.d).sort()[0]||TODAY;
+  openBet({mk:'STRYK',label:'Stryktipset '+nice(d)+' · '+R+' rader',stake:R,d,note:STK.rows.map((r,i)=>(i+1)+'. '+r.h+' – '+r.a+': '+r.pick).join('\n')})};
+}
+
+/* ---------- Mina spel ---------- */
+let FB=null,USER=null,BETS=[],BF='all',PEND=null;
+const LOCAL=()=>ST.get('vb.bets',[]);
+const clean=o=>JSON.parse(JSON.stringify(o));
+const store={
+ async list(){if(USER){const{fs,db}=FB;const q=await fs.getDocs(fs.collection(db,'users',USER.uid,'bets'));return q.docs.map(d=>Object.assign({id:d.id},d.data()))}return LOCAL()},
+ async add(b){b.created=Date.now();if(USER){const{fs,db}=FB;const r=await fs.addDoc(fs.collection(db,'users',USER.uid,'bets'),clean(b));return Object.assign({id:r.id},b)}const L=LOCAL();b.id='l'+b.created+Math.random().toString(36).slice(2,6);L.push(b);ST.set('vb.bets',L);return b},
+ async upd(id,p){if(USER){const{fs,db}=FB;await fs.updateDoc(fs.doc(db,'users',USER.uid,'bets',id),clean(p));return}const L=LOCAL(),b=L.find(x=>x.id===id);if(b)Object.assign(b,p);ST.set('vb.bets',L)},
+ async del(id){if(USER){const{fs,db}=FB;await fs.deleteDoc(fs.doc(db,'users',USER.uid,'bets',id));return}ST.set('vb.bets',LOCAL().filter(x=>x.id!==id))}
+};
+const AUTHERR={'auth/invalid-credential':'Fel e-post eller lösenord.','auth/wrong-password':'Fel e-post eller lösenord.','auth/user-not-found':'Fel e-post eller lösenord.','auth/email-already-in-use':'Det finns redan ett konto med den e-postadressen.','auth/weak-password':'Lösenordet måste ha minst 6 tecken.','auth/invalid-email':'Ogiltig e-postadress.','auth/missing-password':'Skriv ett lösenord.','auth/admin-restricted-operation':'Nya konton är avstängda.','auth/operation-not-allowed':'Inloggning med e-post är inte påslagen i Firebase.','auth/too-many-requests':'För många försök. Vänta en stund och försök igen.','auth/unauthorized-domain':'Den här adressen är inte godkänd i Firebase (Authorized domains).'};
+async function fbInit(){
+ renderAuth();
+ if(!window.FB_CONFIG){loadBets();return}
+ try{const v='10.12.2',u=n=>'https://www.gstatic.com/firebasejs/'+v+'/firebase-'+n+'.js';
+  const[app,au,fs]=await Promise.all([import(u('app')),import(u('auth')),import(u('firestore'))]);
+  const a=app.initializeApp(window.FB_CONFIG);FB={au,fs,auth:au.getAuth(a),db:fs.getFirestore(a)};
+  au.onAuthStateChanged(FB.auth,x=>{USER=x;renderAuth();loadBets()});
+ }catch(e){$('#auth').innerHTML='<p class="note">Kunde inte ladda inloggningen. Spelen sparas i webbläsaren så länge.</p>';loadBets()}
+}
+function renderAuth(){
+ const A=$('#auth');
+ if(!window.FB_CONFIG){A.innerHTML='<p class="note">Inloggning är inte påslagen än. Spelen sparas i den här webbläsaren så länge.</p>';return}
+ if(!FB){A.innerHTML='<p class="note">Laddar inloggning …</p>';return}
+ if(USER){const n=LOCAL().length;A.innerHTML='<p>Inloggad som <b>'+esc(USER.email)+'</b>. Dina spel sparas på kontot och syns på alla enheter.</p><div class="skc">'+(n?'<button class="pri" id="a-mv">Flytta '+n+' spel från webbläsaren till kontot</button>':'')+'<button class="ghost" id="a-out">Logga ut</button></div>';
+  $('#a-out').onclick=()=>FB.au.signOut(FB.auth);
+  if(n)$('#a-mv').onclick=async e=>{e.target.disabled=true;for(const b of LOCAL()){const c=Object.assign({},b);delete c.id;await store.add(c)}ST.set('vb.bets',[]);renderAuth();loadBets()};return}
+ A.innerHTML='<p>Logga in för att spara dina spel på ditt konto.</p><form class="af" id="a-f"><label>E-post<input id="a-e" type="email" autocomplete="email" required></label><label>Lösenord<input id="a-p" type="password" autocomplete="current-password" minlength="6" required></label><div class="flt"><button class="pri" value="in">Logga in</button><button class="ghost" value="up" type="button" id="a-up">Skapa konto</button><button class="ghost" type="button" id="a-rs">Glömt lösenord</button></div></form><p class="note" id="a-m" aria-live="polite"></p>';
+ const m=t=>$('#a-m').textContent=t,err=e=>m(AUTHERR[e.code]||('Något gick fel ('+(e.code||e.message)+').'));
+ $('#a-f').onsubmit=async e=>{e.preventDefault();try{await FB.au.signInWithEmailAndPassword(FB.auth,$('#a-e').value.trim(),$('#a-p').value)}catch(x){err(x)}};
+ $('#a-up').onclick=async()=>{try{await FB.au.createUserWithEmailAndPassword(FB.auth,$('#a-e').value.trim(),$('#a-p').value)}catch(x){err(x)}};
+ $('#a-rs').onclick=async()=>{const em=$('#a-e').value.trim();if(!em){m('Skriv din e-post först.');return}try{await FB.au.sendPasswordResetEmail(FB.auth,em);m('Ett mejl för att byta lösenord är skickat till '+em+'.')}catch(x){err(x)}};
+}
+const betMatch=b=>{const M=DB.lg[b.div]?.m;if(!M||!b.h)return null;return M.find(m=>m.h===b.h&&m.a===b.a&&m.d>=b.d)||null};
+function outcome(mk,m){const t=m.hg+m.ag,c=add(m.hc,m.ac),k=add(add(m.hy,m.hr),add(m.ay,m.ar));
+ const L={O15:[t,1.5],O25:[t,2.5],O35:[t,3.5],C85:[c,8.5],C95:[c,9.5],C105:[c,10.5],C115:[c,11.5],K35:[k,3.5],K45:[k,4.5],K55:[k,5.5]};
+ if(mk==='1')return m.hg>m.ag;if(mk==='X')return m.hg===m.ag;if(mk==='2')return m.hg<m.ag;if(mk==='U25')return t<2.5;if(mk==='BT')return m.hg>0&&m.ag>0;if(mk==='NBT')return!(m.hg>0&&m.ag>0);
+ if(L[mk]){const[v,l]=L[mk];return v==null?null:v>l}return null}
+const CLOSE={'1':'oh',X:'od','2':'oa',O25:'oo',U25:'ou'};
+const profit=b=>b.status==='won'?(num(b.payout)!=null?num(b.payout):(b.stake||0)*(b.odds||0))-(b.stake||0):b.status==='lost'?-(b.stake||0):0;
+async function loadBets(){
+ try{BETS=await store.list()}catch(e){BETS=[];$('#b-sum').innerHTML='<p class="note">Kunde inte läsa spelen: '+esc(e.code||e.message)+'</p>'}
+ for(const b of BETS){const m=betMatch(b);if(!m)continue;const p={};
+  if(b.status==='open'){const o=outcome(b.mk,m);if(o!=null){p.status=o?'won':'lost';p.auto=true}}
+  if(b.close==null&&CLOSE[b.mk]&&m[CLOSE[b.mk]])p.close=m[CLOSE[b.mk]];
+  if(b.score==null)p.score=m.hg+'–'+m.ag;
+  if(Object.keys(p).length){Object.assign(b,p);try{await store.upd(b.id,p)}catch(e){}}}
+ renderBets();
+}
+function renderBets(){
+ const L=[...BETS].sort((a,b)=>(b.d||'').localeCompare(a.d||'')||(b.created||0)-(a.created||0));
+ const done=L.filter(b=>b.status==='won'||b.status==='lost'),settled=done.concat(L.filter(b=>b.status==='void'));
+ const st=done.reduce((a,b)=>a+(b.stake||0),0),pr=settled.reduce((a,b)=>a+profit(b),0);
+ const ev=done.filter(b=>b.p&&b.odds),exp=ev.reduce((a,b)=>a+(b.stake||0)*(b.p*b.odds-1),0);
+ const cl=L.filter(b=>b.close&&b.odds),beat=cl.filter(b=>b.odds>b.close).length,clv=cl.length?cl.reduce((a,b)=>a+(b.odds/b.close-1),0)/cl.length:null;
+ const odd=done.filter(b=>b.odds);
+ const kr=x=>(x>0?'+':'')+Math.round(x).toLocaleString('sv-SE')+' kr';
+ $('#b-sum').innerHTML=[['Spel',done.length+' avgjorda · '+L.filter(b=>b.status==='open').length+' öppna'],['Insats',Math.round(st).toLocaleString('sv-SE')+' kr'],['Resultat','<span class="'+(pr>0?'won':pr<0?'lost':'')+'">'+kr(pr)+'</span>'],['Återbäring',st?'<span class="'+(pr>0?'won':pr<0?'lost':'')+'">'+(pr>0?'+':'')+f1(pr/st*100,1)+' %</span>':'–'],['Träff',done.length?pc(done.filter(b=>b.status==='won').length/done.length):'–'],['Snittodds',odd.length?f1(odd.reduce((a,b)=>a+b.odds,0)/odd.length,2):'–'],['Förväntat enligt modellen',ev.length?kr(exp):'–'],['Slog stängningsoddset',cl.length?beat+' av '+cl.length+(clv!=null?' ('+(clv>0?'+':'')+f1(clv*100,1)+' %)':''):'–']].map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('');
+ drawChart(settled);
+ const show=L.filter(b=>BF==='all'||(BF==='open'?b.status==='open':b.status!=='open'));
+ $('#b-tab').innerHTML=show.length?'<thead><tr><th>Datum</th><th>Spel</th><th>Odds</th><th>Insats</th><th>Värde</th><th>Status</th><th>Resultat</th><th>Stängning</th><th></th></tr></thead><tbody>'+show.map(b=>{const v=b.p&&b.odds?b.p*b.odds-1:null,pf=profit(b);
+  return'<tr><td>'+esc(nice(b.d))+'</td><td>'+esc(b.label)+(b.score?' <span class="note">('+esc(b.score)+')</span>':'')+(b.note?'<br><span class="note">'+esc(b.note).replace(/\n/g,'<br>')+'</span>':'')+'</td><td>'+(b.odds?f1(b.odds,2):'–')+'</td><td>'+(b.stake??'–')+'</td><td>'+(v==null?'–':'<span class="'+(v>=0.05?'pos':'')+'">'+(v>0?'+':'')+Math.round(v*100)+' %</span>')+'</td><td><select data-id="'+esc(b.id)+'" aria-label="Status">'+[['open','Öppen'],['won','Vunnen'],['lost','Förlorad'],['void','Ogiltig']].map(([k,l])=>'<option value="'+k+'"'+(b.status===k?' selected':'')+'>'+l+'</option>').join('')+'</select></td><td class="'+(pf>0?'won':pf<0?'lost':'')+'">'+(b.status==='open'?'':kr(pf))+'</td><td>'+(b.close?f1(b.close,2)+(b.odds?' <span class="'+(b.odds>b.close?'won':'lost')+'">'+(b.odds>b.close?'slog':'sämre')+'</span>':''):'–')+'</td><td><button class="ghost sm" data-del="'+esc(b.id)+'" aria-label="Ta bort spelet">×</button></td></tr>'}).join('')+'</tbody>'
+  :'<tbody><tr><td class="note">Inga spel här än. Klicka på "+ Spel" i tabellen med spelmarknader, eller på "+ Eget spel".</td></tr></tbody>';
+}
+function drawChart(set){
+ const svg=$('#b-ch');const W=svg.clientWidth||600,H=170;svg.setAttribute('viewBox','0 0 '+W+' '+H);
+ const pts=[...set].sort((a,b)=>(a.d||'').localeCompare(b.d||'')||(a.created||0)-(b.created||0));
+ if(pts.length<2){svg.innerHTML='<text x="0" y="24" fill="currentColor" opacity=".6" font-size="14">Kurvan visas när du har minst två avgjorda spel.</text>';return}
+ let c=0;const ys=[0,...pts.map(b=>c+=profit(b))];const mn=Math.min(0,...ys),mx=Math.max(0,...ys),pad=24;
+ const X=i=>pad+i*(W-2*pad)/(ys.length-1),Y=v=>H-pad-(v-mn)/((mx-mn)||1)*(H-2*pad);
+ const last=ys[ys.length-1];
+ svg.innerHTML='<line x1="'+pad+'" x2="'+(W-pad)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="currentColor" opacity=".25"/><polyline fill="none" stroke="'+(last>=0?'var(--win)':'var(--bad)')+'" stroke-width="3" stroke-linejoin="round" points="'+ys.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')+'"/><text x="'+(W-pad)+'" y="'+(Y(last)-8)+'" text-anchor="end" font-size="14" font-weight="600" fill="currentColor">'+(last>0?'+':'')+Math.round(last)+' kr</text>';
+}
+let chRO=null;
+function openBet(pre){
+ PEND=pre;const isManual=pre.mk==='STRYK'||pre.mk==='CUST';
+ $('#bf-l').value=pre.label||'';$('#bf-o').value=pre.odds?String(pre.odds).replace('.',','):'';$('#bf-s').value=pre.stake??(ST.get('vb.stake','')||'');
+ $('#bf-d').value=pre.d||TODAY;$('#bf-p').value='';$('#bf-n').value=pre.note||'';$('#bf-pw').hidden=!isManual;
+ $('#bf-info').textContent=pre.p?'Modellens chans '+pc(pre.p)+' · rättvist odds '+f1(1/pre.p,2)+'. Spelet rättas automatiskt när resultatet kommer.':isManual?'Rättas inte automatiskt. Ändra status när det är avgjort.':'';
+ $('#bd').showModal();
+}
+function betBind(){
+ $('#bf').onsubmit=async e=>{if(e.submitter?.value!=='ok')return;e.preventDefault();const o=num($('#bf-o').value),s=num($('#bf-s').value);if(!s){$('#bf-s').focus();return}
+  const b=Object.assign({mk:'CUST',div:'',h:'',a:''},PEND,{label:$('#bf-l').value.trim(),odds:o,stake:s,d:$('#bf-d').value||TODAY,note:$('#bf-n').value.trim(),payout:num($('#bf-p').value),status:'open',p:PEND?.p??null});
+  ST.set('vb.stake',s);$('#bf-ok').disabled=true;
+  try{const r=await store.add(b);BETS.push(r);$('#bd').close();loadBets()}catch(x){$('#bf-info').textContent='Kunde inte spara: '+(x.code||x.message)}
+  $('#bf-ok').disabled=false};
+ $('#b-new').onclick=()=>openBet({mk:'CUST',d:TODAY});
+ $('#b-flt').onclick=e=>{const b=e.target.closest('button');if(!b)return;BF=b.dataset.f;document.querySelectorAll('#b-flt button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderBets()};
+ $('#b-tab').onchange=async e=>{const s=e.target.closest('select');if(!s)return;const b=BETS.find(x=>x.id===s.dataset.id);if(!b)return;b.status=s.value;b.auto=false;await store.upd(b.id,{status:b.status,auto:false});renderBets()};
+ $('#b-tab').onclick=async e=>{const d=e.target.closest('button[data-del]');if(!d)return;if(d.dataset.arm!=='1'){d.dataset.arm='1';d.textContent='Ta bort?';setTimeout(()=>{d.dataset.arm='';d.textContent='×'},3000);return}await store.del(d.dataset.del);BETS=BETS.filter(x=>x.id!==d.dataset.del);renderBets()};
+ $('#b-exp').onclick=()=>{const h=['datum','spel','odds','insats','modellchans','status','resultat_kr','stangningsodds','anteckning'];const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const csv=[h.join(';')].concat(BETS.map(b=>[b.d,b.label,b.odds,b.stake,b.p!=null?Math.round(b.p*1000)/10:'',b.status,Math.round(profit(b)*100)/100,b.close,b.note].map(q).join(';'))).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='mina-spel.csv';a.click()};
+ chRO=new ResizeObserver(()=>drawChart(BETS.filter(b=>b.status!=='open')));chRO.observe($('#b-ch'));
+}
+
 function persist(){ST.set('vb.sel',S)}
 function render(){
  if(!Object.keys(DB.lg).length){$('#mt').textContent='Ingen data än';$('#msub').textContent='Datan hämtas automatiskt varje natt. Du kan också dra in filer längre ner.';renderData();return}
- if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderPl();renderForm();renderTab();renderData()}
+ if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderPl();renderForm();renderTab();renderData();renderStk()}
 
 $('#lg').onchange=e=>{S.lg=e.target.value;S.h='';S.a='';persist();render()};
 $('#th').onchange=e=>{S.h=e.target.value;persist();render()};
@@ -482,7 +754,8 @@ const dz=$('#drop');
 ['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
 dz.addEventListener('drop',e=>{const f=[...(e.dataTransfer?.files||[])];if(f.length)files(f)});
 $('#wipe').onclick=()=>{try{localStorage.removeItem('vb.lg');localStorage.removeItem('vb.fx')}catch(e){}location.reload()};
-boot();
+stkBind();betBind();
+boot().then(fbInit);
 }
 </script>
 </body>
