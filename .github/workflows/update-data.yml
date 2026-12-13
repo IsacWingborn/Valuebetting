@@ -23,6 +23,8 @@ jobs:
           python-version: "3.12"
       - name: Hämta data från football-data.co.uk
         run: python scripts/fetch_data.py
+      - name: Bakåttesta modellen
+        run: python scripts/backtest.py
       - name: Hämta spelarstatistik från Highlightly (en gång per dygn)
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '23 3 * * *'
         env:

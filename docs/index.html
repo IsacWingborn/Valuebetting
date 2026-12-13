@@ -66,13 +66,14 @@ th{font-weight:600;color:var(--mut);font-size:14px}
   <p class="lead" id="ov-sub">Allt viktigt på ett ställe. Klicka dig vidare till delarna.</p>
   <div class="ov">
    <div class="card wide">
-    <h3>Störst skillnad mot marknaden</h3>
-    <p class="note" style="margin:0">De närmaste tre dagarna. Värdet räknas på en blandning av 30 % modell och 70 % marknad, eftersom spelbolagens odds oftast är träffsäkrare än en enkel modell. Odds över 5 visas inte. Se listan som tips på matcher att titta närmare på, inte som färdiga spel.</p>
+    <h3>Närmaste matcherna</h3>
+    <p class="note" style="margin:0">Marknadens chans för 1, X och 2, räknat från spelbolagens snittodds. Klicka för att analysera matchen.</p>
     <ul class="vl" id="ov-val"></ul>
    </div>
    <div class="card"><h3>Mina spel</h3><div id="ov-spel"></div><a class="go" href="#spel">Till Mina spel</a></div>
    <div class="card"><h3>Stryktipset</h3><div id="ov-stk"></div><a class="go" href="#stryktipset">Till Stryktipset</a></div>
    <div class="card"><h3>Topplista</h3><div id="ov-topp"></div><a class="go" href="#topp">Till topplistan</a></div>
+   <div class="card"><h3>Modellens facit</h3><div id="ov-bt"></div><a class="go" href="#data">Läs mer</a></div>
    <div class="card"><h3>Data</h3><div id="ov-data"></div><a class="go" href="#data">Till datan</a></div>
   </div>
  </div>
@@ -160,7 +161,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 <section class="band" id="varde" data-view="analys">
  <div class="wrap">
   <h2>Spelmarknader och värde</h2>
-  <p class="lead">Modellens chans för varje marknad, vad oddset borde vara och värdet mot oddset du skriver in. Gult betyder minst 5 % värde.</p>
+  <p class="lead">Rättvist odds räknas från marknaden, alltså spelbolagens snittodds utan deras marginal, när sådana finns. Det är träffsäkrare än modellen enligt bakåttestet. Skriv in oddset hos ditt spelbolag: gult betyder att det är minst 5 % bättre än rättvist. För hörnor, kort och liknande finns inga marknadsodds, och då används modellen.</p>
   <div class="two">
    <div class="scroll"><table class="stack" id="mk"></table></div>
    <div style="display:grid;gap:16px;align-content:start">
@@ -259,7 +260,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
   </div>
   <div class="skc">
    <label>Budget (kr)<select id="sk-budget"></select></label>
-   <label>Sannolikhet<select id="sk-src"><option value="mix">Modell + odds</option><option value="model">Bara modell</option><option value="odds">Bara odds</option></select></label>
+   <label>Sannolikhet<select id="sk-src"><option value="odds">Odds (rekommenderas)</option><option value="mix">Modell + odds</option><option value="model">Bara modell</option></select></label>
    <label>Systemförslag<select id="sk-strat"><option value="safe">Störst chans</option><option value="value">Mest värde mot strecken</option></select></label>
    <button class="pri" id="sk-sug">Föreslå system</button>
   </div>
@@ -365,6 +366,8 @@ dialog h3{font-size:26px}
    <p id="msg" aria-live="polite"></p>
   </div>
   <div>
+   <h3 style="font-size:24px;margin-bottom:8px">Modellens facit</h3>
+   <div id="btbox" class="note" style="margin-bottom:20px"></div>
    <h3 style="font-size:24px;margin-bottom:8px">Inlästa ligor</h3>
    <p class="note" id="upd"></p>
    <div class="scroll"><table id="st"></table></div>
@@ -387,7 +390,8 @@ footer li{margin-bottom:6px}
    <li>Förväntade mål, hörnor och kort fördelas med Poisson. Det är en förenklad modell. Hörnor och kort varierar oftast mer än Poisson antar, så modellen kan underskatta chansen för väldigt höga och låga utfall.</li>
    <li>Kort är gula plus röda. Om domaren för matchen är känd justeras korten efter domarens snitt i ligan.</li>
    <li>Värde = modellens chans × odds − 1. Rättvist odds = 1 / modellens chans.</li>
-   <li>Modellen bygger bara på den här säsongens matcher och överskattar ofta skrällar jämfört med spelbolagen. Stora värden på höga odds betyder oftare att modellen har fel än att oddset är fel. Följ upp dina spel i Mina spel och titta särskilt på hur ofta du slår stängningsoddset.</li>
+   <li>Bakåttestet visar att spelbolagens odds är träffsäkrare än modellen för 1X2 och mål. Därför räknas rättvist odds från marknaden när det finns. Modellen är mest användbar för hörnor och kort, där det inte finns odds i datan, och som stöd när du läser matchen. Den stora fördelen i Stryktipset kommer från att jämföra oddsens chans med strecken.</li>
+   <li>Hörnor och kort vägs mot ligasnittet som om laget hade spelat 40 extra genomsnittliga matcher, eftersom bakåttestet visade att lagens egna hörnsiffror varierar mycket.</li>
    <li>Spelarstatistik, som målskyttar, skott per spelare och kort per spelare, finns inte i den här datakällan. Det kräver ett betalt API.</li>
   </ul>
   <p class="note">Data: <a href="https://www.football-data.co.uk/" style="color:inherit">football-data.co.uk</a>, hämtad automatiskt två gånger per dygn. Modellen ger ingen garanti, och spel om pengar kan bli ett problem. Hjälp finns på <a href="https://www.stodlinjen.se/" style="color:inherit">stodlinjen.se</a>.</p>
@@ -422,7 +426,7 @@ function parseCSV(t){const L=t.replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.rep
 function toM(r){return{d:pDate(r.Date),h:r.HomeTeam||r.Home,a:r.AwayTeam||r.Away,hg:pick(r,'FTHG','HG'),ag:pick(r,'FTAG','AG'),ref:r.Referee||'',hx:pick(r,'HxG'),ax:pick(r,'AxG'),hs:pick(r,'HS'),as:pick(r,'AS'),hst:pick(r,'HST'),ast:pick(r,'AST'),hf:pick(r,'HF'),af:pick(r,'AF'),hc:pick(r,'HC'),ac:pick(r,'AC'),hy:pick(r,'HY'),ay:pick(r,'AY'),hr:pick(r,'HR'),ar:pick(r,'AR'),oh:pick(r,'AvgCH','AvgH','B365CH','B365H','PSCH'),od:pick(r,'AvgCD','AvgD','B365CD','B365D','PSCD'),oa:pick(r,'AvgCA','AvgA','B365CA','B365A','PSCA'),oo:pick(r,'AvgC>2.5','Avg>2.5','B365C>2.5','B365>2.5'),ou:pick(r,'AvgC<2.5','Avg<2.5','B365C<2.5','B365<2.5')}}
 function toF(r){return{div:r.Div,d:pDate(r.Date),t:r.Time||'',h:r.HomeTeam,a:r.AwayTeam,ref:r.Referee||'',oh:pick(r,'AvgH','B365H','MaxH'),od:pick(r,'AvgD','B365D','MaxD'),oa:pick(r,'AvgA','B365A','MaxA'),oo:pick(r,'Avg>2.5','B365>2.5'),ou:pick(r,'Avg<2.5','B365<2.5')}}
 
-let DB={lg:{},fx:[]},META=null;
+let DB={lg:{},fx:[]},META=null,BT=null;
 const AUTO='Automatisk';
 async function boot(){
  $('#mt').textContent='Laddar data …';
@@ -433,6 +437,7 @@ async function boot(){
    DB.lg[x.code]={name:x.name,src:AUTO,m:j.matches.map(r=>Object.fromEntries(j.cols.map((k,i)=>[k,r[i]])))}}catch(e){}
    done++;$('#msub').textContent='Laddar ligor: '+done+' av '+L.length}));
   DB.fx=await fetch('data/fixtures.json',{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[]);
+  BT=await fetch('data/backtest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
  }catch(e){say('Kunde inte hämta den automatiska datan. Du kan dra in filer själv nedan.')}
  const up=ST.get('vb.lg',{});for(const[k,v]of Object.entries(up)){const a=DB.lg[k];const last=x=>x?.m?.map(m=>m.d).sort().pop()||'';if(!a||last(v)>last(a))DB.lg[k]=v}
  const uf=ST.get('vb.fx',null);if(uf&&!DB.fx.length)DB.fx=uf;
@@ -498,18 +503,19 @@ function agg(list,t){
 const bl=(g,x,b)=>b==='goals'||x==null?g:b==='xg'?x:(g+x)/2;
 const meanOf=(arr,f)=>{const v=arr.map(f).filter(x=>x!=null&&!isNaN(x));return v.length?v.reduce((s,x)=>s+x,0)/v.length:null};
 const str=(vals,mu,k=4)=>{const v=vals.filter(x=>x!=null&&!isNaN(x));if(!mu)return 1;return((v.reduce((s,x)=>s+x,0)+k*mu)/(v.length+k))/mu};
+const KC=40; // krympning för hörnor och kort, vald efter bakåttest
 function model(c,H,A,n,b,ref){
  const M=DB.lg[c].m;
  const mu={hg:meanOf(M,m=>bl(m.hg,m.hx,b)),ag:meanOf(M,m=>bl(m.ag,m.ax,b)),hc:meanOf(M,m=>m.hc),ac:meanOf(M,m=>m.ac),hk:meanOf(M,m=>add(m.hy,m.hr)),ak:meanOf(M,m=>add(m.ay,m.ar))};
  const hm=games(c,H,'h',n),am=games(c,A,'a',n);
  const lh=mu.hg*str(hm.map(m=>bl(m.hg,m.hx,b)),mu.hg)*str(am.map(m=>bl(m.hg,m.hx,b)),mu.hg);
  const la=mu.ag*str(am.map(m=>bl(m.ag,m.ax,b)),mu.ag)*str(hm.map(m=>bl(m.ag,m.ax,b)),mu.ag);
- const ch=mu.hc==null?null:mu.hc*str(hm.map(m=>m.hc),mu.hc)*str(am.map(m=>m.hc),mu.hc);
- const ca=mu.ac==null?null:mu.ac*str(am.map(m=>m.ac),mu.ac)*str(hm.map(m=>m.ac),mu.ac);
- let kh=mu.hk==null?null:mu.hk*str(hm.map(m=>add(m.hy,m.hr)),mu.hk)*str(am.map(m=>add(m.hy,m.hr)),mu.hk);
- let ka=mu.ak==null?null:mu.ak*str(am.map(m=>add(m.ay,m.ar)),mu.ak)*str(hm.map(m=>add(m.ay,m.ar)),mu.ak);
+ const ch=mu.hc==null?null:mu.hc*str(hm.map(m=>m.hc),mu.hc,KC)*str(am.map(m=>m.hc),mu.hc,KC);
+ const ca=mu.ac==null?null:mu.ac*str(am.map(m=>m.ac),mu.ac,KC)*str(hm.map(m=>m.ac),mu.ac,KC);
+ let kh=mu.hk==null?null:mu.hk*str(hm.map(m=>add(m.hy,m.hr)),mu.hk,KC)*str(am.map(m=>add(m.hy,m.hr)),mu.hk,KC);
+ let ka=mu.ak==null?null:mu.ak*str(am.map(m=>add(m.ay,m.ar)),mu.ak,KC)*str(hm.map(m=>add(m.ay,m.ar)),mu.ak,KC);
  const rm=ref?M.filter(m=>m.ref===ref):[];let rf=1,ravg=null;
- if(rm.length&&kh!=null){const tot=rm.map(m=>add(add(m.hy,m.hr),add(m.ay,m.ar)));ravg=meanOf(tot,x=>x);rf=str(tot,mu.hk+mu.ak,5);kh*=rf;ka*=rf}
+ if(rm.length&&kh!=null){const tot=rm.map(m=>add(add(m.hy,m.hr),add(m.ay,m.ar)));ravg=meanOf(tot,x=>x);rf=str(tot,mu.hk+mu.ak,10);kh*=rf;ka*=rf}
  return{lh,la,ch,ca,kh,ka,rf,ravg,rn:rm.length,nh:hm.length,na:am.length,mu};
 }
 const pmf=(l,max)=>{const p=[Math.exp(-l)];for(let k=1;k<=max;k++)p.push(p[k-1]*l/k);return p};
@@ -556,19 +562,22 @@ function renderFx(){
   S.lg=f.div;S.h=f.h;S.a=f.a;const T=teams(f.div);if(!T.includes(f.h)||!T.includes(f.a))say('Obs: '+(T.includes(f.h)?f.a:f.h)+' saknar matcher i inläst data.');persist();render();go('analys')};
 }
 function oddsFor(){return ODDS[key()]||{}}
+let MKP={};
+function mktProb(fx){const r={};if(fx?.oh&&fx?.od&&fx?.oa){const t=1/fx.oh+1/fx.od+1/fx.oa;r['1']=1/fx.oh/t;r.X=1/fx.od/t;r['2']=1/fx.oa/t}if(fx?.oo&&fx?.ou){const t=1/fx.oo+1/fx.ou;r.O25=1/fx.oo/t;r.U25=1/fx.ou/t}return r}
+const fairP=id=>MKP[id]??MK.find(x=>x[0]===id)[2](P);
 function renderMk(){
- const o=oddsFor(),fx=curFx();
- const rows=MK.map(([id,l,f,fk])=>{const p=f(P);if(p==null)return'';const def=o[id]??(fk&&fx?fx[fk]:null);
-  return'<tr><td>'+l+'</td><td>'+pc(p)+'</td><td>'+(p>0.005?f1(1/p,2):'–')+'</td><td><input class="oin" id="o-'+id+'" data-id="'+id+'" inputmode="decimal" value="'+(def!=null?esc(String(def).replace('.',',')):'')+'" aria-label="Odds för '+l+'"></td><td id="v-'+id+'"></td><td><button class="ghost sm" data-bet="'+id+'">+ Spel</button></td></tr>'}).join('');
- $('#mk').innerHTML='<thead><tr><th>Marknad</th><th>Modell</th><th>Rättvist odds</th><th>Ditt odds</th><th>Värde</th><th></th></tr></thead><tbody>'+rows+'</tbody>';
+ const o=oddsFor(),fx=curFx();MKP=mktProb(fx);
+ const rows=MK.map(([id,l,f,fk])=>{const p=f(P);if(p==null)return'';const def=o[id]??(fk&&fx?fx[fk]:null);const fp=fairP(id);
+  return'<tr><td>'+l+'</td><td>'+(MKP[id]!=null?pc(MKP[id]):'–')+'</td><td>'+pc(p)+'</td><td>'+(fp>0.005?f1(1/fp,2):'–')+(MKP[id]==null?' <span class="note">modell</span>':'')+'</td><td><input class="oin" id="o-'+id+'" data-id="'+id+'" inputmode="decimal" value="'+(def!=null?esc(String(def).replace('.',',')):'')+'" aria-label="Odds för '+l+'"></td><td id="v-'+id+'"></td><td><button class="ghost sm" data-bet="'+id+'">+ Spel</button></td></tr>'}).join('');
+ $('#mk').innerHTML='<thead><tr><th>Spel</th><th>Marknad</th><th>Modell</th><th>Rättvist odds</th><th>Ditt odds</th><th>Värde</th><th></th></tr></thead><tbody>'+rows+'</tbody>';
  MK.forEach(([id])=>val(id));
- $('#mk').onclick=e=>{const b=e.target.closest('button[data-bet]');if(!b)return;const m=MK.find(x=>x[0]===b.dataset.bet);const p=m[2](P);const fx=curFx();openBet({mk:m[0],label:S.h+' – '+S.a+': '+m[1],odds:num($('#o-'+m[0]).value),p,div:S.lg,h:S.h,a:S.a,d:fx?.d||TODAY})};
+ $('#mk').onclick=e=>{const b=e.target.closest('button[data-bet]');if(!b)return;const m=MK.find(x=>x[0]===b.dataset.bet);const p=fairP(m[0]);const fx=curFx();openBet({mk:m[0],label:S.h+' – '+S.a+': '+m[1],odds:num($('#o-'+m[0]).value),p,div:S.lg,h:S.h,a:S.a,d:fx?.d||TODAY})};
  $('#mk').oninput=e=>{const i=e.target.closest('input');if(!i)return;const k=key();(ODDS[k]??={})[i.dataset.id]=i.value.trim()===''?'':num(i.value);ST.set('vb.odds',ODDS);val(i.dataset.id)};
  const s=o.s||{};$('#s1').value=s['1']??'';$('#sX').value=s.X??'';$('#s2').value=s['2']??'';renderSk();
  const fxr=fx?.ref||'';
  $('#facts').innerHTML=[['Förväntade hörnor',f1(P.ct)+' ('+f1(R.ch)+' – '+f1(R.ca)+')'],['Förväntade kort',f1(P.kt)+' ('+f1(R.kh)+' – '+f1(R.ka)+')'],['Domare',fxr||'okänd'],['Domarens kortsnitt',R.ravg==null?'–':f1(R.ravg)+' ('+R.rn+' matcher)'],['Ligans snitt mål',f1(R.mu.hg+R.mu.ag,2)],['Ligans snitt hörnor',f1(R.mu.hc==null?null:R.mu.hc+R.mu.ac)],['Ligans snitt kort',f1(R.mu.hk==null?null:R.mu.hk+R.mu.ak)]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('');
 }
-function val(id){const c=document.getElementById('v-'+id);if(!c)return;const m=MK.find(x=>x[0]===id);const p=m[2](P);const o=num(document.getElementById('o-'+id).value);
+function val(id){const c=document.getElementById('v-'+id);if(!c)return;const p=fairP(id);const o=num(document.getElementById('o-'+id).value);
  if(!o||o<=1){c.textContent='–';c.className='';return}const v=p*o-1;c.innerHTML='<span class="'+(v>=0.05?'pos':v<0?'neg':'')+'">'+(v>0?'+':'')+Math.round(v*100)+' %</span>'}
 function renderSk(){const s=(oddsFor().s)||{};const m={'1':P.p1,X:P.px,'2':P.p2};
  $('#skv').innerHTML=['1','X','2'].map(k=>{const st=num(s[k]);if(st==null)return'<dt>'+k+'</dt><dd>modell '+pc(m[k])+'</dd>';const d=m[k]*100-st;return'<dt>'+k+': modell '+pc(m[k])+' mot streck '+Math.round(st)+' %</dt><dd class="'+(d>=5?'pos':'')+'">'+(d>0?'+':'')+Math.round(d)+'</dd>'}).join('')+'<dt class="note" style="grid-column:1/-1">Plus betyder att tecknet är understreckat enligt modellen, alltså bra för utdelningen.</dt>'}
@@ -589,6 +598,13 @@ function renderTab(){
   R2.map(r=>'<tr'+(r.team===S.h||r.team===S.a?' class="hi"':'')+'>'+COLS.map(([k])=>'<td>'+F(k,r[k])+'</td>').join('')+'</tr>').join('')+'</tbody>';
 }
 function renderData(){
+ const b=BT;$('#btbox').innerHTML=b?'<p>Varje natt testas modellen på säsongens spelade matcher, med bara den data som fanns före varje match. Senast '+b.matches.toLocaleString('sv-SE')+' matcher.</p><div class="scroll"><table><thead><tr><th>Mått</th><th>Marknaden</th><th>Modellen</th></tr></thead><tbody>'+
+  '<tr><td>Log loss 1X2 (lägre är bättre, slump '+f1(b.ll_uniform,3)+')</td><td>'+f1(b.ll_market,3)+'</td><td>'+f1(b.ll_model,3)+'</td></tr>'+
+  '<tr><td>Rätt favorit</td><td>'+pc(b.hit_market)+'</td><td>'+pc(b.hit_model)+'</td></tr>'+
+  (b.o25?'<tr><td>Log loss över 2,5 mål</td><td>'+f1(b.o25.ll_market,3)+'</td><td>'+f1(b.o25.ll_model,3)+'</td></tr>':'')+
+  (b.corners95?'<tr><td>Hörnor över 9,5 (Brier, jämfört med ligasnitt)</td><td>'+f1(b.corners95.brier_base,4)+'</td><td>'+f1(b.corners95.brier_model,4)+'</td></tr>':'')+
+  (b.cards35?'<tr><td>Kort över 3,5 (Brier, jämfört med ligasnitt)</td><td>'+f1(b.cards35.brier_base,4)+'</td><td>'+f1(b.cards35.brier_model,4)+'</td></tr>':'')+
+  '</tbody></table></div><p>Spel på alla tecken där modellen såg minst 5 % värde: '+b.roi_model_5.bets.toLocaleString('sv-SE')+' spel, återbäring '+f1(b.roi_model_5.roi*100,1)+' %. Att spela alla tecken gav '+f1(b.roi_all*100,1)+' %, alltså spelbolagens marginal.</p>':'<p>Bakåttestet körs varje natt.</p>';
  $('#upd').textContent=META?'Senast hämtat '+new Date(META.updated).toLocaleString('sv-SE',{dateStyle:'medium',timeStyle:'short'})+'.':'';
  $('#st').innerHTML='<thead><tr><th>Liga</th><th>Matcher</th><th>Senaste</th><th>Källa</th></tr></thead><tbody>'+Object.entries(DB.lg).map(([c,v])=>'<tr><td>'+esc(v.name)+'</td><td>'+v.m.length+'</td><td>'+esc(nice(v.m.map(m=>m.d).sort().pop()))+'</td><td>'+esc(v.src)+'</td></tr>').join('')+'<tr><td>Kommande matcher</td><td>'+DB.fx.length+'</td><td>'+esc(nice(DB.fx.map(f=>f.d).sort().pop()))+'</td><td></td></tr></tbody>';
 }
@@ -626,7 +642,7 @@ async function renderPl(){
 }
 /* ---------- Stryktipset ---------- */
 const SG=['1','X','2'];
-let STK=Object.assign({rows:[],budget:384,src:'mix',strat:'safe'},ST.get('vb.stryk',{}));
+let STK=Object.assign({rows:[],budget:384,src:'odds',strat:'safe'},ST.get('vb.stryk',{}));if(!STK.v2){STK.src='odds';STK.v2=1}
 const stkSave=()=>ST.set('vb.stryk',STK);
 const BUDGETS=(()=>{const v=new Set();for(let h=0;h<=8;h++)for(let g=0;g<=13;g++){const r=3**h*2**g;if(r<=2000)v.add(r)}return[...v].sort((a,b)=>a-b)})();
 const fxOf=(div,h,a)=>DB.fx.filter(f=>f.div===div&&f.h===h&&f.a===a).sort((x,y)=>x.d<y.d?1:-1)[0];
@@ -853,13 +869,10 @@ function show(){let v=(location.hash||'').slice(1);v=OLD[v]||v;if(!VIEWS.include
  document.querySelectorAll('#tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+v){a.setAttribute('aria-current','page');a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current')});
  window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest()}
 function ovVal(){
- const until=ymd(new Date(Date.now()+3*864e5));
- const L=DB.fx.filter(f=>!started(f)&&f.d<=until&&DB.lg[f.div]&&f.oh&&f.od&&f.oa).map(f=>{const T=teams(f.div);if(!T.includes(f.h)||!T.includes(f.a))return null;
-  const q=probs(model(f.div,f.h,f.a,+S.n,S.b,f.ref)),t=1/f.oh+1/f.od+1/f.oa;
-  const c=[['1',q.p1,f.oh],['X',q.px,f.od],['2',q.p2,f.oa]].filter(x=>x[2]<=5).map(([k,pm,o])=>{const mk=1/o/t,p=0.3*pm+0.7*mk;return{k,pm,mk,p,o,v:p*o-1}}).sort((a,b)=>b.v-a.v)[0];return c?Object.assign({f},c):null}).filter(Boolean).sort((a,b)=>b.v-a.v).slice(0,8);
- $('#ov-val').innerHTML=L.length?L.map((x,i)=>'<li><button data-i="'+i+'"><b>'+esc(x.f.h+' – '+x.f.a)+'</b><span class="tag '+(x.v>=0.05?'pos':'')+'">'+x.k+' · '+(x.v>0?'+':'')+Math.round(x.v*100)+' %</span><small>'+esc(nice(x.f.d)+' '+se(x.f.t)+' · '+(DB.lg[x.f.div]?.name||x.f.div)+' · modell '+Math.round(x.pm*100)+' %, marknad '+Math.round(x.mk*100)+' %, odds '+f1(x.o,2))+'</small></button></li>').join('')
-  :'<li class="note">Inga kommande matcher med odds de närmaste tre dagarna. Listan fylls på när nya matcher läggs ut, oftast mot slutet av veckan.</li>';
- $('#ov-val').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=L[+b.dataset.i].f;S.lg=f.div;S.h=f.h;S.a=f.a;persist();render();go('analys')};
+ const L=DB.fx.filter(f=>!started(f)&&DB.lg[f.div]).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1).slice(0,8);
+ $('#ov-val').innerHTML=L.length?L.map((f,i)=>{const m=mktProb(f);return'<li><button data-i="'+i+'"><b>'+esc(f.h+' – '+f.a)+'</b><span class="tag">'+(m['1']!=null?pc(m['1'])+' · '+pc(m.X)+' · '+pc(m['2']):'')+'</span><small>'+esc(nice(f.d)+' '+se(f.t)+' · '+(DB.lg[f.div]?.name||f.div))+'</small></button></li>'}).join('')
+  :'<li class="note">Inga kommande matcher inlästa just nu. Nya matcher läggs ut löpande, oftast mot slutet av veckan.</li>';
+ $('#ov-val').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=L[+b.dataset.i];S.lg=f.div;S.h=f.h;S.a=f.a;persist();render();go('analys')};
 }
 function ovRest(){
  const kr=x=>(x>0?'+':'')+Math.round(x).toLocaleString('sv-SE')+' kr';
@@ -873,6 +886,7 @@ function ovRest(){
   $('#ov-topp').innerHTML=s.length?(i>=0?'<div class="big">Plats '+(i+1)+' av '+s.length+'</div>':'<p class="note" style="margin:0">Du är inte med i topplistan än.</p>')+'<p class="note" style="margin:0">Etta just nu: '+esc(s[0].name)+' '+kr(s[0].all.pr)+'</p>':'<p class="note" style="margin:0">Ingen är med i topplistan än.</p>'}
  const n=Object.values(DB.lg).reduce((a,x)=>a+x.m.length,0);
  $('#ov-data').innerHTML='<div class="big">'+Object.keys(DB.lg).length+' ligor</div><p class="note" style="margin:0">'+n.toLocaleString('sv-SE')+' matcher · '+DB.fx.length+' kommande'+(META?' · hämtat '+esc(new Date(META.updated).toLocaleString('sv-SE',{dateStyle:'short',timeStyle:'short'})):'')+'</p>';
+ const bt=BT;$('#ov-bt').innerHTML=bt?'<p class="note" style="margin:0">'+bt.matches.toLocaleString('sv-SE')+' matcher testade. Rätt favorit: marknaden '+pc(bt.hit_market)+', modellen '+pc(bt.hit_model)+'. Spel på modellens värde gav '+(bt.roi_model_5.roi>0?'+':'')+f1(bt.roi_model_5.roi*100,0)+' % till stängningsodds.</p>':'<p class="note" style="margin:0">Bakåttestet körs varje natt.</p>';
  $('#ov-sub').textContent='Hej'+(USER?' '+(LB.me?.name||USER.email.split('@')[0]):'')+'! Allt viktigt på ett ställe. Klicka dig vidare till delarna.';
 }
 
