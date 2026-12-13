@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Bakåttest av sidans modell på säsongens spelade matcher.
+"""Bakåttest av sidans modeller på säsongens spelade matcher.
+
+Målmodellen (1X2 och mål) är lagstyrkemodellen i ratings.py, byggd på flera säsonger.
+Hörnor och kort använder sidans enklare säsongsmodell.
 
 För varje match används bara matcher som spelades före den (som om modellen
 kördes samma dag). Jämförs mot spelbolagens stängningsodds och mot utfallet.
@@ -10,6 +13,10 @@ import datetime as dt
 import json
 import math
 import os
+
+import numpy as np
+
+import ratings as RT
 
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "data")
 K_GOALS, K_CORNERS = 4, 40  # samma krympning som sidan använder
@@ -78,8 +85,44 @@ def predict(prev, H, A):
     return out
 
 
+def power(odds):
+    lo, hi = 0.5, 2.0
+    for _ in range(60):
+        k = (lo + hi) / 2
+        if sum((1 / o) ** k for o in odds) > 1:
+            lo = k
+        else:
+            hi = k
+    q = [(1 / o) ** k for o in odds]
+    t = sum(q)
+    return [x / t for x in q]
+
+
+def goal_model(codes):
+    """Veckovis framåttest: modellen tränas på allt före veckan och förutspår veckans matcher."""
+    res = {}
+    for code in codes:
+        M = RT.load(code)
+        if not M:
+            continue
+        L = RT.League(M, code=code)
+        s = L.seasons[-1]
+        idx = np.where(L.season == s)[0]
+        wk = (L.day[idx] - 3) // 7
+        for w in np.unique(wk):
+            start = int(w * 7 + 3)
+            x = L.fit(start, s)
+            for k in idx[wk == w]:
+                m = M[k]
+                lh, la = L.lam(x, L.hi[k], L.ai[k])
+                mk = RT.markets(RT.matrix(lh, la, L.p["rho"]))
+                res[(code, m["d"], m["h"], m["a"])] = {"p": [mk["1"], mk["X"], mk["2"]], "o25": mk["O25"]}
+    return res
+
+
 def main():
     idx = json.load(open(os.path.join(D, "index.json"), encoding="utf-8"))
+    G = goal_model([x["code"] for x in idx["leagues"]])
     rows = []
     for x in idx["leagues"]:
         j = json.load(open(os.path.join(D, x["code"] + ".json"), encoding="utf-8"))
@@ -89,10 +132,11 @@ def main():
             if len(prev) < 30 or None in (m["oh"], m["od"], m["oa"]):
                 continue
             pr = predict(prev, m["h"], m["a"])
-            if not pr:
+            g = G.get((x["code"], m["d"], m["h"], m["a"]))
+            if not pr or not g:
                 continue
-            t = 1 / m["oh"] + 1 / m["od"] + 1 / m["oa"]
-            rows.append({"pr": pr, "mk": [1 / m["oh"] / t, 1 / m["od"] / t, 1 / m["oa"] / t],
+            pr.update(g)
+            rows.append({"pr": pr, "mk": power([m["oh"], m["od"], m["oa"]]),
                          "odds": [m["oh"], m["od"], m["oa"]], "res": 0 if m["hg"] > m["ag"] else 1 if m["hg"] == m["ag"] else 2,
                          "goals": m["hg"] + m["ag"], "oo": m["oo"], "ou": m["ou"],
                          "corn": add(m["hc"], m["ac"]), "cards": add(add(m["hy"], m["hr"]), add(m["ay"], m["ar"]))})
@@ -123,7 +167,7 @@ def main():
     o = [r for r in rows if r["oo"] and r["ou"]]
     if o:
         l2 = lambda p, y: -math.log(max(p if y else 1 - p, 1e-9))
-        mk = lambda r: (1 / r["oo"]) / (1 / r["oo"] + 1 / r["ou"])
+        mk = lambda r: power([r["oo"], r["ou"]])[0]
         out["o25"] = {"n": len(o), "ll_model": round(sum(l2(r["pr"]["o25"], r["goals"] > 2.5) for r in o) / len(o), 4),
                       "ll_market": round(sum(l2(mk(r), r["goals"] > 2.5) for r in o) / len(o), 4)}
     br = lambda p, y: (p - y) ** 2

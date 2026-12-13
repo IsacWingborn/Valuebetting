@@ -21,10 +21,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Installera numpy och scipy
+        run: pip install numpy scipy
       - name: Hämta data från football-data.co.uk
         run: python scripts/fetch_data.py
       - name: Hämta tidigare säsonger
         run: python scripts/fetch_history.py
+      - name: Räkna lagstyrka
+        run: python scripts/ratings.py
       - name: Bakåttesta modellen
         run: python scripts/backtest.py
       - name: Hämta spelarstatistik från Highlightly (en gång per dygn)

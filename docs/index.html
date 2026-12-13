@@ -385,12 +385,14 @@ footer li{margin-bottom:6px}
  <div class="wrap">
   <h2>Så räknar sidan</h2>
   <ul>
-   <li>Varje lag får en anfalls- och en försvarsstyrka. Hemmalaget räknas på sina hemmamatcher och bortalaget på sina bortamatcher, jämfört med ligans snitt.</li>
-   <li>För att få lag med få matcher ska inte sticka iväg vägs styrkan mot ligasnittet, som om laget hade spelat fyra extra helt genomsnittliga matcher.</li>
+   <li>Mål och 1X2 kommer från en lagstyrkemodell (Dixon-Coles) som byggs om varje natt på upp till tre års matcher. Nyare matcher väger mer: en match från för åtta månader sedan väger hälften så mycket som en från i går. Varje lag får en anfalls- och en försvarsstyrka, och motståndarnas styrka räknas in.</li>
+   <li>Modellen räknar på ett mått som blandar riktiga mål och skott på mål till hälften var, eftersom skott på mål säger mer om ett lags nivå än enstaka mål. Nedflyttade lag börjar något över ligasnittet och uppflyttade något under.</li>
+   <li>Inställningarna valdes på säsongen 2024/25 och kontrollerades sedan på 2025/26 och den här säsongen, så att de inte bara passar en säsong.</li>
+   <li>Hörnor och kort räknas på den här säsongens matcher. Hemmalaget räknas på sina hemmamatcher och bortalaget på sina bortamatcher, jämfört med ligans snitt.</li>
    <li>Förväntade mål, hörnor och kort fördelas med Poisson. Det är en förenklad modell. Hörnor och kort varierar oftast mer än Poisson antar, så modellen kan underskatta chansen för väldigt höga och låga utfall.</li>
    <li>Kort är gula plus röda. Om domaren för matchen är känd justeras korten efter domarens snitt i ligan.</li>
-   <li>Värde = modellens chans × odds − 1. Rättvist odds = 1 / modellens chans.</li>
-   <li>Bakåttestet visar att spelbolagens odds är träffsäkrare än modellen för 1X2 och mål. Därför räknas rättvist odds från marknaden när det finns. Modellen är mest användbar för hörnor och kort, där det inte finns odds i datan, och som stöd när du läser matchen. Den stora fördelen i Stryktipset kommer från att jämföra oddsens chans med strecken.</li>
+   <li>Värde = rättvis chans × ditt odds − 1. Rättvist odds = 1 / rättvis chans. Marknadens chans räknas från snittoddsen med power-metoden, som tar bort spelbolagens marginal.</li>
+   <li>Även den nya modellen är något mindre träffsäker än spelbolagens stängningsodds. Bakåttestet visade också att en blandning av modell och odds inte blev bättre än oddsen ensamma. Därför räknas rättvist odds från marknaden när det finns. Modellen är mest användbar för hörnor och kort, där det inte finns odds i datan, och som stöd när du läser matchen. Den stora fördelen i Stryktipset kommer från att jämföra oddsens chans med strecken.</li>
    <li>Hörnor och kort vägs mot ligasnittet som om laget hade spelat 40 extra genomsnittliga matcher, eftersom bakåttestet visade att lagens egna hörnsiffror varierar mycket.</li>
    <li>Spelarstatistik, som målskyttar, skott per spelare och kort per spelare, finns inte i den här datakällan. Det kräver ett betalt API.</li>
   </ul>
@@ -426,7 +428,7 @@ function parseCSV(t){const L=t.replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.rep
 function toM(r){return{d:pDate(r.Date),h:r.HomeTeam||r.Home,a:r.AwayTeam||r.Away,hg:pick(r,'FTHG','HG'),ag:pick(r,'FTAG','AG'),ref:r.Referee||'',hx:pick(r,'HxG'),ax:pick(r,'AxG'),hs:pick(r,'HS'),as:pick(r,'AS'),hst:pick(r,'HST'),ast:pick(r,'AST'),hf:pick(r,'HF'),af:pick(r,'AF'),hc:pick(r,'HC'),ac:pick(r,'AC'),hy:pick(r,'HY'),ay:pick(r,'AY'),hr:pick(r,'HR'),ar:pick(r,'AR'),oh:pick(r,'AvgCH','AvgH','B365CH','B365H','PSCH'),od:pick(r,'AvgCD','AvgD','B365CD','B365D','PSCD'),oa:pick(r,'AvgCA','AvgA','B365CA','B365A','PSCA'),oo:pick(r,'AvgC>2.5','Avg>2.5','B365C>2.5','B365>2.5'),ou:pick(r,'AvgC<2.5','Avg<2.5','B365C<2.5','B365<2.5')}}
 function toF(r){return{div:r.Div,d:pDate(r.Date),t:r.Time||'',h:r.HomeTeam,a:r.AwayTeam,ref:r.Referee||'',oh:pick(r,'AvgH','B365H','MaxH'),od:pick(r,'AvgD','B365D','MaxD'),oa:pick(r,'AvgA','B365A','MaxA'),oo:pick(r,'Avg>2.5','B365>2.5'),ou:pick(r,'Avg<2.5','B365<2.5')}}
 
-let DB={lg:{},fx:[]},META=null,BT=null;
+let DB={lg:{},fx:[]},META=null,BT=null,RT=null;
 const AUTO='Automatisk';
 async function boot(){
  $('#mt').textContent='Laddar data …';
@@ -438,6 +440,7 @@ async function boot(){
    done++;$('#msub').textContent='Laddar ligor: '+done+' av '+L.length}));
   DB.fx=await fetch('data/fixtures.json',{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[]);
   BT=await fetch('data/backtest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  RT=await fetch('data/ratings.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
  }catch(e){say('Kunde inte hämta den automatiska datan. Du kan dra in filer själv nedan.')}
  const up=ST.get('vb.lg',{});for(const[k,v]of Object.entries(up)){const a=DB.lg[k];const last=x=>x?.m?.map(m=>m.d).sort().pop()||'';if(!a||last(v)>last(a))DB.lg[k]=v}
  const uf=ST.get('vb.fx',null);if(uf&&!DB.fx.length)DB.fx=uf;
@@ -516,13 +519,19 @@ function model(c,H,A,n,b,ref){
  let ka=mu.ak==null?null:mu.ak*str(am.map(m=>add(m.ay,m.ar)),mu.ak,KC)*str(hm.map(m=>add(m.ay,m.ar)),mu.ak,KC);
  const rm=ref?M.filter(m=>m.ref===ref):[];let rf=1,ravg=null;
  if(rm.length&&kh!=null){const tot=rm.map(m=>add(add(m.hy,m.hr),add(m.ay,m.ar)));ravg=meanOf(tot,x=>x);rf=str(tot,mu.hk+mu.ak,10);kh*=rf;ka*=rf}
- return{lh,la,ch,ca,kh,ka,rf,ravg,rn:rm.length,nh:hm.length,na:am.length,mu};
+ // Mål: lagstyrkemodellen från flera säsonger när båda lagen finns i den.
+ const g=RT?.leagues?.[c],th=g?.t?.[H],ta=g?.t?.[A];let lh2=lh,la2=la,rho=0,src='säsong';
+ if(th&&ta){lh2=Math.exp(g.c+g.h+th[0]+ta[1]);la2=Math.exp(g.c+ta[0]+th[1]);rho=g.rho;src='flera säsonger'}
+ return{lh:lh2,la:la2,rho,src,ch,ca,kh,ka,rf,ravg,rn:rm.length,nh:hm.length,na:am.length,mu};
 }
 const pmf=(l,max)=>{const p=[Math.exp(-l)];for(let k=1;k<=max;k++)p.push(p[k-1]*l/k);return p};
 const over=(l,line)=>{if(l==null)return null;const p=pmf(l,60);let s=0;for(let k=0;k<=Math.floor(line);k++)s+=p[k];return 1-s};
 function probs(R){
- const a=pmf(R.lh,12),b=pmf(R.la,12);let p1=0,px=0,p2=0,o15=0,o25=0,o35=0,bt=0;
- for(let i=0;i<=12;i++)for(let j=0;j<=12;j++){const p=a[i]*b[j];if(i>j)p1+=p;else if(i===j)px+=p;else p2+=p;const t=i+j;if(t>1.5)o15+=p;if(t>2.5)o25+=p;if(t>3.5)o35+=p;if(i&&j)bt+=p}
+ const a=pmf(R.lh,12),b=pmf(R.la,12),r=R.rho||0;let p1=0,px=0,p2=0,o15=0,o25=0,o35=0,bt=0;
+ // Dixon-Coles: justerar chansen för 0–0, 1–0, 0–1 och 1–1.
+ const tau=(i,j)=>i===0&&j===0?1-R.lh*R.la*r:i===0&&j===1?1+R.lh*r:i===1&&j===0?1+R.la*r:i===1&&j===1?1-r:1;
+ let tot=0;for(let i=0;i<=12;i++)for(let j=0;j<=12;j++)tot+=a[i]*b[j]*tau(i,j);
+ for(let i=0;i<=12;i++)for(let j=0;j<=12;j++){const p=a[i]*b[j]*tau(i,j)/tot;if(i>j)p1+=p;else if(i===j)px+=p;else p2+=p;const t=i+j;if(t>1.5)o15+=p;if(t>2.5)o25+=p;if(t>3.5)o35+=p;if(i&&j)bt+=p}
  const ct=R.ch==null||R.ca==null?null:R.ch+R.ca,kt=R.kh==null||R.ka==null?null:R.kh+R.ka;
  return{p1,px,p2,o15,o25,o35,bt,ct,kt,c:l=>over(ct,l),k:l=>over(kt,l)};
 }
@@ -541,7 +550,7 @@ function renderCtl(){
 function renderTop(){
  const fx=curFx();R=model(S.lg,S.h,S.a,+S.n,S.b,fx?.ref);P=probs(R);
  $('#mt').textContent=S.h+' mot '+S.a;
- $('#msub').textContent=DB.lg[S.lg].name+(fx?' · '+nice(fx.d)+' '+se(fx.t)+(fx.ref?' · domare '+fx.ref:''):'')+' · '+R.nh+' hemmamatcher mot '+R.na+' bortamatcher';
+ $('#msub').textContent=DB.lg[S.lg].name+(fx?' · '+nice(fx.d)+' '+se(fx.t)+(fx.ref?' · domare '+fx.ref:''):'')+' · mål från '+R.src+' · '+R.nh+' hemmamatcher mot '+R.na+' bortamatcher';
  const w=x=>Math.max(x*100,0).toFixed(1)+'%';
  $('#board').innerHTML='<div class="tm"><b>'+esc(S.h)+'</b><span class="xg">'+f1(R.lh,2)+'</span><small>förväntade mål</small></div>'+
   '<div class="mid"><div class="strip"><span class="s1" style="width:'+w(P.p1)+'">1 '+pc(P.p1)+'</span><span class="sx" style="width:'+w(P.px)+'">X '+pc(P.px)+'</span><span class="s2" style="width:'+w(P.p2)+'">2 '+pc(P.p2)+'</span></div>'+
@@ -563,7 +572,10 @@ function renderFx(){
 }
 function oddsFor(){return ODDS[key()]||{}}
 let MKP={};
-function mktProb(fx){const r={};if(fx?.oh&&fx?.od&&fx?.oa){const t=1/fx.oh+1/fx.od+1/fx.oa;r['1']=1/fx.oh/t;r.X=1/fx.od/t;r['2']=1/fx.oa/t}if(fx?.oo&&fx?.ou){const t=1/fx.oo+1/fx.ou;r.O25=1/fx.oo/t;r.U25=1/fx.ou/t}return r}
+// Tar bort spelbolagens marginal med power-metoden, som i bakåttestet var lite träffsäkrare
+// än att dela marginalen lika. Den tar mer marginal från skrällarna än från favoriterna.
+function devig(o){let lo=.5,hi=2,k=1;for(let n=0;n<50;n++){k=(lo+hi)/2;const s=o.reduce((t,x)=>t+Math.pow(1/x,k),0);if(s>1)lo=k;else hi=k}const q=o.map(x=>Math.pow(1/x,k)),t=q.reduce((a,b)=>a+b,0);return q.map(x=>x/t)}
+function mktProb(fx){const r={};if(fx?.oh>1&&fx?.od>1&&fx?.oa>1){[r['1'],r.X,r['2']]=devig([fx.oh,fx.od,fx.oa])}if(fx?.oo>1&&fx?.ou>1){[r.O25,r.U25]=devig([fx.oo,fx.ou])}return r}
 const fairP=id=>MKP[id]??MK.find(x=>x[0]===id)[2](P);
 function renderMk(){
  const o=oddsFor(),fx=curFx();MKP=mktProb(fx);

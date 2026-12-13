@@ -73,8 +73,9 @@ def main():
             for s in ss:
                 ms = played([r for r in rows if r.get("Season") == s])
                 if ms:
-                    save(f"{code}_{s}.json", ms)
-                    done.append(f"{code}_{s}.json")
+                    name = f"{code}_{s.replace('/', '-')}.json"
+                    save(name, ms)
+                    done.append(name)
         except Exception as e:
             errors.append(f"{code}: {e}")
         time.sleep(1)
