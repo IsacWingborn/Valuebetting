@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Valuebetting-analys</title>
-<meta name="claude:search" content="Ett analysverktyg för fotbollsmatcher och valuebetting. Välj liga och lag eller en kommande match och se snitt för mål, xG, hörnor, kort och skott, en Poisson-modell med sannolikheter för 1X2, över/under, båda gör mål, hörnor och kort, samt värde mot dina odds och Svenska Spels streck. Spelarstatistik visar chans för målskytt, skott på mål och kort per spelare. Har också en stryktipsvy med systemförslag och en logg för egna spel med inloggning och en topplista för kompisar. Matchstatistik från football-data.co.uk laddas in som CSV. Ser ut som en tv-grafik på en gräsplan med gula kort-accenter.">
+<meta name="claude:search" content="Ett analysverktyg för fotbollsmatcher och valuebetting. Välj liga och lag eller en kommande match och se snitt för mål, xG, hörnor, kort och skott, en Poisson-modell med sannolikheter för 1X2, över/under, båda gör mål, hörnor och kort, samt värde mot dina odds och Svenska Spels streck. Spelarstatistik visar chans för målskytt, skott på mål och kort per spelare. Har också en stryktipsvy med systemförslag och en logg för egna spel med inloggning och en topplista för kompisar. Flikar för översikt, matcher, matchanalys, stryktipset, mina spel, topplista och data. Matchstatistik från football-data.co.uk laddas in som CSV. Ser ut som en tv-grafik på en gräsplan med gula kort-accenter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -35,6 +35,49 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<style>
+.tabs{position:sticky;top:0;z-index:20;background:var(--pitch);border-bottom:1px solid rgb(0 0 0/.2);display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,12px);scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{flex:none;color:var(--chalk);text-decoration:none;padding:10px 14px;border-radius:999px;font-weight:600;font-size:16px;white-space:nowrap}
+.tabs a:hover{background:rgb(0 0 0/.18)}
+.tabs a[aria-current=page]{background:var(--card);color:var(--cardink)}
+.brand{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:22px;color:var(--chalk);padding:6px 10px 6px 0;flex:none}
+#oversikt{padding-top:clamp(20px,3vw,40px)}
+.ov{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:8px;align-content:start}
+.card h3{font-size:26px}
+.card .go{justify-self:start;text-decoration:none;color:var(--ink);font-weight:600;border:1px solid var(--line);border-radius:8px;padding:10px 14px;background:var(--soft)}
+.card .go:hover{border-color:var(--pitch)}
+.big{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:40px;line-height:1}
+.vl{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.vl li button{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;background:var(--soft);color:var(--ink);border:1px solid var(--line);font-weight:400;padding:8px 12px}
+.vl li button:hover{border-color:var(--pitch)}
+.vl b{font-weight:600}.vl small{color:var(--mut);font-size:14px}
+.vl .tag{grid-row:span 2;align-self:center;text-align:right;font-weight:700}
+.wide{grid-column:1/-1}
+</style>
+<nav class="tabs" id="tabs" aria-label="Delar av sidan">
+ <span class="brand">Valuebetting</span>
+ <a href="#oversikt">Översikt</a><a href="#matcher">Matcher</a><a href="#analys">Matchanalys</a><a href="#stryktipset">Stryktipset</a><a href="#spel">Mina spel</a><a href="#topp">Topplista</a><a href="#data">Data</a>
+</nav>
+<section class="band" id="oversikt" data-view="oversikt" style="background:var(--soft)">
+ <div class="wrap">
+  <h1 class="title" style="margin-bottom:6px">Översikt</h1>
+  <p class="lead" id="ov-sub">Allt viktigt på ett ställe. Klicka dig vidare till delarna.</p>
+  <div class="ov">
+   <div class="card wide">
+    <h3>Störst skillnad mot marknaden</h3>
+    <p class="note" style="margin:0">De närmaste tre dagarna. Värdet räknas på en blandning av 30 % modell och 70 % marknad, eftersom spelbolagens odds oftast är träffsäkrare än en enkel modell. Odds över 5 visas inte. Se listan som tips på matcher att titta närmare på, inte som färdiga spel.</p>
+    <ul class="vl" id="ov-val"></ul>
+   </div>
+   <div class="card"><h3>Mina spel</h3><div id="ov-spel"></div><a class="go" href="#spel">Till Mina spel</a></div>
+   <div class="card"><h3>Stryktipset</h3><div id="ov-stk"></div><a class="go" href="#stryktipset">Till Stryktipset</a></div>
+   <div class="card"><h3>Topplista</h3><div id="ov-topp"></div><a class="go" href="#topp">Till topplistan</a></div>
+   <div class="card"><h3>Data</h3><div id="ov-data"></div><a class="go" href="#data">Till datan</a></div>
+  </div>
+ </div>
+</section>
+
 
 <style>
 #top{background:repeating-linear-gradient(90deg,var(--pitch) 0 9%,var(--pitch2) 9% 18%);color:var(--chalk);position:relative;overflow:hidden}
@@ -67,9 +110,8 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 .hd{display:flex;justify-content:space-between;font-size:14px;color:rgb(245 248 243/.8);margin-bottom:4px}
 @media(max-width:640px){.board{grid-template-columns:1fr 1fr}.board .mid{grid-column:1/-1;order:3}}
 </style>
-<header id="top" class="band">
+<header id="top" class="band" data-view="analys">
  <div class="wrap">
-  <nav class="nav"><a href="#top">Match</a><a href="#kommande">Kommande</a><a href="#stryktipset">Stryktipset</a><a href="#spel">Mina spel</a><a href="#topp">Topplista</a><a href="#data">Data</a></nav>
   <h1 class="title" id="mt">Välj en match</h1>
   <p class="sub" id="msub">Statistik från football-data.co.uk</p>
   <div class="ctl">
@@ -91,7 +133,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 .fx button.on{border-color:var(--pitch);box-shadow:inset 0 0 0 2px var(--pitch)}
 .fx b{font-weight:600}.fx small{color:var(--mut);font-size:14px}
 </style>
-<section class="band" id="kommande">
+<section class="band" id="kommande" data-view="matcher">
  <div class="wrap">
   <h2>Kommande matcher</h2>
   <p class="lead" id="fxl">Klicka på en match för att analysera den. Tiderna är svensk tid och oddsen är snittodds från football-data.co.uk.</p>
@@ -115,7 +157,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 .kv dt{color:var(--mut)}.kv dd{margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 .ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
 </style>
-<section class="band" id="varde">
+<section class="band" id="varde" data-view="analys">
  <div class="wrap">
   <h2>Spelmarknader och värde</h2>
   <p class="lead">Modellens chans för varje marknad, vad oddset borde vara och värdet mot oddset du skriver in. Gult betyder minst 5 % värde.</p>
@@ -145,7 +187,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 .pl .hot{background:var(--card);color:var(--cardink);font-weight:700;border-radius:6px;padding:1px 7px}
 .more{margin-top:8px}
 </style>
-<section class="band" id="spelare">
+<section class="band" id="spelare" data-view="analys">
  <div class="wrap">
   <h2>Spelare</h2>
   <p class="lead" id="pll">Chans att göra mål, skjuta på mål och få kort för varje spelare, räknat från säsongens matcher och den här matchens förväntade mål. Gäller om spelaren spelar sina vanliga minuter.</p>
@@ -158,7 +200,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 .res{display:inline-block;width:1.7em;text-align:center;border-radius:4px;font-weight:700;font-size:14px}
 .rW{background:var(--pitch);color:var(--chalk)}.rD{background:var(--line)}.rL{background:var(--bad);color:#fff}
 </style>
-<section class="band" id="form">
+<section class="band" id="form" data-view="analys">
  <div class="wrap">
   <h2>Senaste matcherna</h2>
   <p class="lead">De sex senaste matcherna för varje lag, både hemma och borta.</p>
@@ -171,7 +213,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 #tabell th[aria-sort]{color:var(--ink)}
 #tabell tr.hi td{background:light-dark(#fff8cc,#2a2600)}
 </style>
-<section class="band" id="tabell" style="background:var(--soft)">
+<section class="band" id="tabell" data-view="analys" style="background:var(--soft)">
  <div class="wrap">
   <h2 id="tt">Ligan i siffror</h2>
   <p class="lead">Snitt per match för alla lag i ligan. Klicka på en rubrik för att sortera. Lagen i vald match är markerade.</p>
@@ -207,7 +249,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 .sc input{text-align:center;min-height:40px;width:100%}
 .sc.hit .sg{box-shadow:0 0 0 3px var(--card)}
 </style>
-<section class="band" id="stryktipset" style="background:var(--soft)">
+<section class="band" id="stryktipset" data-view="stryktipset" style="background:var(--soft)">
  <div class="wrap">
   <h2>Stryktipset</h2>
   <p class="lead">Lägg in kupongens 13 matcher i samma ordning som på kupongen och fyll i strecken. Sidan visar chansen för varje tecken, var folket har streckat fel och föreslår ett system för din budget. Klicka på ett tecken för att ta med eller ta bort det.</p>
@@ -251,7 +293,7 @@ dialog input,dialog textarea{width:100%;font:inherit;font-size:16px}
 dialog textarea{min-height:70px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px}
 dialog h3{font-size:26px}
 </style>
-<section class="band" id="spel">
+<section class="band" id="spel" data-view="spel">
  <div class="wrap">
   <h2>Mina spel</h2>
   <p class="lead">Logga dina spel och se om värdet håller över tid. Spel på 1X2, mål, hörnor och kort rättas automatiskt när resultatet kommer in, och oddset jämförs med stängningsoddset.</p>
@@ -271,7 +313,7 @@ dialog h3{font-size:26px}
 .medal{display:inline-grid;place-items:center;width:1.8em;height:1.8em;border-radius:50%;font-weight:700;background:var(--line)}
 .m1{background:var(--card);color:var(--cardink)}
 </style>
-<section class="band" id="topp" style="background:var(--soft)">
+<section class="band" id="topp" data-view="topp" style="background:var(--soft)">
  <div class="wrap">
   <h2>Topplista</h2>
   <p class="lead">Jämför dig med kompisarna. Bara de som själva går med syns här, och listan visar sammanställningar, aldrig enskilda spel.</p>
@@ -301,7 +343,7 @@ dialog h3{font-size:26px}
  </form>
 </dialog>
 
-<section class="band" id="data">
+<section class="band" id="data" data-view="data">
  <div class="wrap two">
   <div>
    <h2>Data</h2>
@@ -336,7 +378,7 @@ footer{border-top:1px solid var(--line)}
 footer ul{margin:0;padding-left:1.2em;max-width:80ch}
 footer li{margin-bottom:6px}
 </style>
-<footer class="band">
+<footer class="band" data-view="data">
  <div class="wrap">
   <h2>Så räknar sidan</h2>
   <ul>
@@ -345,6 +387,7 @@ footer li{margin-bottom:6px}
    <li>Förväntade mål, hörnor och kort fördelas med Poisson. Det är en förenklad modell. Hörnor och kort varierar oftast mer än Poisson antar, så modellen kan underskatta chansen för väldigt höga och låga utfall.</li>
    <li>Kort är gula plus röda. Om domaren för matchen är känd justeras korten efter domarens snitt i ligan.</li>
    <li>Värde = modellens chans × odds − 1. Rättvist odds = 1 / modellens chans.</li>
+   <li>Modellen bygger bara på den här säsongens matcher och överskattar ofta skrällar jämfört med spelbolagen. Stora värden på höga odds betyder oftare att modellen har fel än att oddset är fel. Följ upp dina spel i Mina spel och titta särskilt på hur ofta du slår stängningsoddset.</li>
    <li>Spelarstatistik, som målskyttar, skott per spelare och kort per spelare, finns inte i den här datakällan. Det kräver ett betalt API.</li>
   </ul>
   <p class="note">Data: <a href="https://www.football-data.co.uk/" style="color:inherit">football-data.co.uk</a>, hämtad automatiskt två gånger per dygn. Modellen ger ingen garanti, och spel om pengar kan bli ett problem. Hjälp finns på <a href="https://www.stodlinjen.se/" style="color:inherit">stodlinjen.se</a>.</p>
@@ -369,6 +412,7 @@ const pc=x=>x==null||isNaN(x)?'–':Math.round(x*100)+' %';
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const TODAY=ymd(new Date());
+const started=f=>{if(f.d<TODAY)return true;if(f.d>TODAY)return false;const k=se(f.t);if(!k)return false;const n=new Date();return k<=pad(n.getHours())+':'+pad(n.getMinutes())};
 const se=t=>{const m=/^(\d{1,2}):(\d{2})/.exec(t||'');return m?pad((+m[1]+1)%24)+':'+m[2]:''};
 const pDate=s=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(s||'');if(!m)return '';let y=+m[3];if(y<100)y+=2000;return y+'-'+pad(+m[2])+'-'+pad(+m[1])};
 const nice=s=>{if(!s)return '';const[y,m,d]=s.split('-').map(Number);const dt=new Date(y,m-1,d);return WD[dt.getDay()]+' '+d+' '+MO[m-1]};
@@ -504,12 +548,12 @@ function renderTop(){
   return'<div class="br"><span class="v">'+F(x)+'</span><div class="mid"><span class="lb">'+l+'</span><div class="dual"><i class="L" style="width:'+((x||0)/m*100)+'%"></i><i class="R" style="width:'+((y||0)/m*100)+'%"></i></div></div><span class="v">'+F(y)+'</span></div>'}).join('');
 }
 function renderFx(){
- const up=DB.fx.filter(f=>f.d>=TODAY).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1).slice(0,60);
+ const up=DB.fx.filter(f=>!started(f)).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1).slice(0,60);
  $('#fxl').textContent=up.length?'Klicka på en match för att analysera den. Tiderna är svensk tid och oddsen är snittodds från football-data.co.uk.':'Inga kommande matcher inlästa. Ladda ner filen med kommande matcher längre ner och dra in den.';
  $('#fx').innerHTML=up.map((f,i)=>{const ok=DB.lg[f.div];const on=f.div===S.lg&&f.h===S.h&&f.a===S.a;
   return'<button data-i="'+i+'" class="'+(on?'on':'')+'"><small>'+esc((LN[f.div]||f.div)+' · '+nice(f.d)+' '+se(f.t))+'</small><b>'+esc(f.h+' – '+f.a)+'</b><small>'+(f.oh?esc(f1(f.oh,2)+' / '+f1(f.od,2)+' / '+f1(f.oa,2)):'')+(ok?'':' · ladda in ligan för analys')+'</small></button>'}).join('');
- $('#fx').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=up[+b.dataset.i];if(!DB.lg[f.div]){say('Ladda in '+(LN[f.div]||f.div)+' först för att analysera matchen.');location.hash='data';return}
-  S.lg=f.div;S.h=f.h;S.a=f.a;const T=teams(f.div);if(!T.includes(f.h)||!T.includes(f.a))say('Obs: '+(T.includes(f.h)?f.a:f.h)+' saknar matcher i inläst data.');persist();render();document.getElementById('top').scrollIntoView({behavior:'smooth'})};
+ $('#fx').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=up[+b.dataset.i];if(!DB.lg[f.div]){say('Ladda in '+(LN[f.div]||f.div)+' först för att analysera matchen.');go('data');return}
+  S.lg=f.div;S.h=f.h;S.a=f.a;const T=teams(f.div);if(!T.includes(f.h)||!T.includes(f.a))say('Obs: '+(T.includes(f.h)?f.a:f.h)+' saknar matcher i inläst data.');persist();render();go('analys')};
 }
 function oddsFor(){return ODDS[key()]||{}}
 function renderMk(){
@@ -718,6 +762,7 @@ function renderBets(){
  $('#b-sum').innerHTML=[['Spel',done.length+' avgjorda · '+L.filter(b=>b.status==='open').length+' öppna'],['Insats',Math.round(st).toLocaleString('sv-SE')+' kr'],['Resultat','<span class="'+(pr>0?'won':pr<0?'lost':'')+'">'+kr(pr)+'</span>'],['Återbäring',st?'<span class="'+(pr>0?'won':pr<0?'lost':'')+'">'+(pr>0?'+':'')+f1(pr/st*100,1)+' %</span>':'–'],['Träff',done.length?pc(done.filter(b=>b.status==='won').length/done.length):'–'],['Snittodds',odd.length?f1(odd.reduce((a,b)=>a+b.odds,0)/odd.length,2):'–'],['Förväntat enligt modellen',ev.length?kr(exp):'–'],['Slog stängningsoddset',cl.length?beat+' av '+cl.length+(clv!=null?' ('+(clv>0?'+':'')+f1(clv*100,1)+' %)':''):'–']].map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('');
  drawChart(settled);
  if(LB.me)lbSync();
+ ovRest();
  const show=L.filter(b=>BF==='all'||(BF==='open'?b.status==='open':b.status!=='open'));
  $('#b-tab').innerHTML=show.length?'<thead><tr><th>Datum</th><th>Spel</th><th>Odds</th><th>Insats</th><th>Värde</th><th>Status</th><th>Resultat</th><th>Stängning</th><th></th></tr></thead><tbody>'+show.map(b=>{const v=b.p&&b.odds?b.p*b.odds-1:null,pf=profit(b);
   return'<tr><td>'+esc(nice(b.d))+'</td><td>'+esc(b.label)+(b.score?' <span class="note">('+esc(b.score)+')</span>':'')+(b.note?'<br><span class="note">'+esc(b.note).replace(/\n/g,'<br>')+'</span>':'')+'</td><td>'+(b.odds?f1(b.odds,2):'–')+'</td><td>'+(b.stake??'–')+'</td><td>'+(v==null?'–':'<span class="'+(v>=0.05?'pos':'')+'">'+(v>0?'+':'')+Math.round(v*100)+' %</span>')+'</td><td><select data-id="'+esc(b.id)+'" aria-label="Status">'+[['open','Öppen'],['won','Vunnen'],['lost','Förlorad'],['void','Ogiltig']].map(([k,l])=>'<option value="'+k+'"'+(b.status===k?' selected':'')+'>'+l+'</option>').join('')+'</select></td><td class="'+(pf>0?'won':pf<0?'lost':'')+'">'+(b.status==='open'?'':kr(pf))+'</td><td>'+(b.close?f1(b.close,2)+(b.odds?' <span class="'+(b.odds>b.close?'won':'lost')+'">'+(b.odds>b.close?'slog':'sämre')+'</span>':''):'–')+'</td><td><button class="ghost sm" data-del="'+esc(b.id)+'" aria-label="Ta bort spelet">×</button></td></tr>'}).join('')+'</tbody>'
@@ -796,13 +841,45 @@ function renderLb(){
  $('#lb-t').innerHTML=rows.length?'<thead><tr><th>#</th><th>Namn</th><th>Spel</th><th>Träff</th><th>Insats</th><th>Resultat</th><th>Återbäring</th><th>Slog stängning</th></tr></thead><tbody>'+rows.map((x,i)=>{const s=x.s;
   return'<tr'+(x.uid===USER.uid?' class="me"':'')+'><td><span class="medal'+(i===0&&v(x)!=null?' m1':'')+'">'+(i+1)+'</span></td><td>'+esc(x.name)+'</td><td>'+s.n+'</td><td>'+(s.n?pc(s.w/s.n):'–')+'</td><td>'+Math.round(s.st).toLocaleString('sv-SE')+' kr</td><td class="'+(s.pr>0?'won':s.pr<0?'lost':'')+'">'+kr(s.pr)+'</td><td>'+(s.st?(s.pr>0?'+':'')+f1(s.pr/s.st*100,1)+' %':'–')+'</td><td>'+(s.cn?pc(s.cb/s.cn)+' av '+s.cn:'–')+'</td></tr>'}).join('')+'</tbody>'
   :'<tbody><tr><td class="note">Ingen med avgjorda spel under perioden än.</td></tr></tbody>';
+ ovRest();
 }
-function lbBind(){$('#lb-k').onchange=e=>{LB.k=e.target.value;renderLb()};$('#lb-p').onchange=e=>{LB.p=e.target.value;renderLb()}}
+function lbBind(){addEventListener('hashchange',show);show();$('#lb-k').onchange=e=>{LB.k=e.target.value;renderLb()};$('#lb-p').onchange=e=>{LB.p=e.target.value;renderLb()}}
+
+/* ---------- Översikt och flikar ---------- */
+const VIEWS=['oversikt','matcher','analys','stryktipset','spel','topp','data'],OLD={top:'analys',kommande:'matcher',varde:'analys',spelare:'analys',form:'analys',tabell:'analys'};
+function go(v){if(location.hash!=='#'+v)location.hash=v;else show()}
+function show(){let v=(location.hash||'').slice(1);v=OLD[v]||v;if(!VIEWS.includes(v))v='oversikt';
+ document.querySelectorAll('[data-view]').forEach(e=>{e.hidden=e.dataset.view!==v});
+ document.querySelectorAll('#tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+v){a.setAttribute('aria-current','page');a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current')});
+ window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest()}
+function ovVal(){
+ const until=ymd(new Date(Date.now()+3*864e5));
+ const L=DB.fx.filter(f=>!started(f)&&f.d<=until&&DB.lg[f.div]&&f.oh&&f.od&&f.oa).map(f=>{const T=teams(f.div);if(!T.includes(f.h)||!T.includes(f.a))return null;
+  const q=probs(model(f.div,f.h,f.a,+S.n,S.b,f.ref)),t=1/f.oh+1/f.od+1/f.oa;
+  const c=[['1',q.p1,f.oh],['X',q.px,f.od],['2',q.p2,f.oa]].filter(x=>x[2]<=5).map(([k,pm,o])=>{const mk=1/o/t,p=0.3*pm+0.7*mk;return{k,pm,mk,p,o,v:p*o-1}}).sort((a,b)=>b.v-a.v)[0];return c?Object.assign({f},c):null}).filter(Boolean).sort((a,b)=>b.v-a.v).slice(0,8);
+ $('#ov-val').innerHTML=L.length?L.map((x,i)=>'<li><button data-i="'+i+'"><b>'+esc(x.f.h+' – '+x.f.a)+'</b><span class="tag '+(x.v>=0.05?'pos':'')+'">'+x.k+' · '+(x.v>0?'+':'')+Math.round(x.v*100)+' %</span><small>'+esc(nice(x.f.d)+' '+se(x.f.t)+' · '+(DB.lg[x.f.div]?.name||x.f.div)+' · modell '+Math.round(x.pm*100)+' %, marknad '+Math.round(x.mk*100)+' %, odds '+f1(x.o,2))+'</small></button></li>').join('')
+  :'<li class="note">Inga kommande matcher med odds de närmaste tre dagarna. Listan fylls på när nya matcher läggs ut, oftast mot slutet av veckan.</li>';
+ $('#ov-val').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=L[+b.dataset.i].f;S.lg=f.div;S.h=f.h;S.a=f.a;persist();render();go('analys')};
+}
+function ovRest(){
+ const kr=x=>(x>0?'+':'')+Math.round(x).toLocaleString('sv-SE')+' kr';
+ const done=BETS.filter(b=>b.status==='won'||b.status==='lost'),open=BETS.filter(b=>b.status==='open').length;
+ const pr=BETS.filter(b=>b.status!=='open').reduce((a,b)=>a+profit(b),0),st=done.reduce((a,b)=>a+(b.stake||0),0);
+ $('#ov-spel').innerHTML=BETS.length?'<div class="big '+(pr>0?'won':pr<0?'lost':'')+'">'+kr(pr)+'</div><p class="note" style="margin:0">'+done.length+' avgjorda'+(st?' · återbäring '+(pr>0?'+':'')+f1(pr/st*100,1)+' %':'')+' · '+open+' öppna'+(USER?'':' · sparas i webbläsaren')+'</p>':'<p class="note" style="margin:0">Inga spel loggade än. Lägg till spel från Matchanalys eller som eget spel.</p>';
+ const r=STK.rows,all=r.length&&r.every(x=>x.pick),R=r.reduce((a,x)=>a*((x.pick||'').length||1),1);
+ $('#ov-stk').innerHTML=r.length?'<div class="big">'+r.length+' av 13</div><p class="note" style="margin:0">'+(all?R+' rader · '+R+' kr':'Tecken saknas för '+r.filter(x=>!x.pick).length+' matcher')+'</p>':'<p class="note" style="margin:0">Kupongen är tom. Lägg in veckans matcher och streck.</p>';
+ if(!USER)$('#ov-topp').innerHTML='<p class="note" style="margin:0">Logga in under Mina spel för att se topplistan.</p>';
+ else{const s=LB.list.filter(x=>x.all&&(x.all.n||x.all.pr)).sort((a,b)=>b.all.pr-a.all.pr);const i=s.findIndex(x=>x.uid===USER.uid);
+  $('#ov-topp').innerHTML=s.length?(i>=0?'<div class="big">Plats '+(i+1)+' av '+s.length+'</div>':'<p class="note" style="margin:0">Du är inte med i topplistan än.</p>')+'<p class="note" style="margin:0">Etta just nu: '+esc(s[0].name)+' '+kr(s[0].all.pr)+'</p>':'<p class="note" style="margin:0">Ingen är med i topplistan än.</p>'}
+ const n=Object.values(DB.lg).reduce((a,x)=>a+x.m.length,0);
+ $('#ov-data').innerHTML='<div class="big">'+Object.keys(DB.lg).length+' ligor</div><p class="note" style="margin:0">'+n.toLocaleString('sv-SE')+' matcher · '+DB.fx.length+' kommande'+(META?' · hämtat '+esc(new Date(META.updated).toLocaleString('sv-SE',{dateStyle:'short',timeStyle:'short'})):'')+'</p>';
+ $('#ov-sub').textContent='Hej'+(USER?' '+(LB.me?.name||USER.email.split('@')[0]):'')+'! Allt viktigt på ett ställe. Klicka dig vidare till delarna.';
+}
 
 function persist(){ST.set('vb.sel',S)}
 function render(){
  if(!Object.keys(DB.lg).length){$('#mt').textContent='Ingen data än';$('#msub').textContent='Datan hämtas automatiskt varje natt. Du kan också dra in filer längre ner.';renderData();return}
- if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderPl();renderForm();renderTab();renderData();renderStk()}
+ if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderPl();renderForm();renderTab();renderData();renderStk();ovVal();ovRest()}
 
 $('#lg').onchange=e=>{S.lg=e.target.value;S.h='';S.a='';persist();render()};
 $('#th').onchange=e=>{S.h=e.target.value;persist();render()};
