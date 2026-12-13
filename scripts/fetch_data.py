@@ -113,6 +113,9 @@ def to_fixture(r):
         "oh": pick(r, "AvgH", "B365H", "MaxH"), "od": pick(r, "AvgD", "B365D", "MaxD"),
         "oa": pick(r, "AvgA", "B365A", "MaxA"), "oo": pick(r, "Avg>2.5", "B365>2.5"),
         "ou": pick(r, "Avg<2.5", "B365<2.5"),
+        "ph": pick(r, "PSH"), "pd": pick(r, "PSD"), "pa": pick(r, "PSA"),
+        "mh": pick(r, "MaxH"), "md": pick(r, "MaxD"), "ma": pick(r, "MaxA"),
+        "mo": pick(r, "Max>2.5"), "mu": pick(r, "Max<2.5"),
     }
 
 
