@@ -336,6 +336,7 @@ dialog h3{font-size:26px}
 button.pp{background:none;border:0;padding:2px 4px;font:inherit;color:inherit;text-decoration:underline dotted;cursor:pointer}
 button.pp.hot{color:var(--acc);font-weight:700}
 small.flag{display:block;color:#b5452f;font-size:12px}
+.shot{display:block;margin:6px 0 10px}.shot span{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:8px;border:1px dashed var(--line);background:var(--soft);font-weight:600;cursor:pointer}
 .fms{display:flex;gap:4px}.fm{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;font-size:14px;font-weight:700;color:#fff}.fm-V{background:#0a8a63}.fm-O{background:#8a93ad}.fm-F{background:#c2334d}
 .sum small.note{display:block}
 .note.warn{color:#b5452f}
@@ -349,7 +350,7 @@ small.flag{display:block;color:#b5452f;font-size:12px}
   <svg id="b-ch" role="img" aria-label="Resultat över tid"></svg>
   <div class="skc" style="justify-content:space-between">
    <div class="flt" id="b-flt"><button data-f="all" aria-pressed="true">Alla</button><button data-f="open" aria-pressed="false">Öppna</button><button data-f="done" aria-pressed="false">Avgjorda</button></div>
-   <div class="flt"><button id="b-new" class="pri">+ Eget spel</button><button id="b-exp">Exportera CSV</button></div>
+   <div class="flt"><button id="b-shot" class="pri">📷 Från skärmdump</button><button id="b-new">+ Eget spel</button><button id="b-exp">Exportera CSV</button></div>
   </div>
   <div class="scroll"><table class="stack" id="b-tab"></table></div>
   <div id="b-props"></div>
@@ -378,6 +379,7 @@ small.flag{display:block;color:#b5452f;font-size:12px}
 <dialog id="bd">
  <form method="dialog" id="bf">
   <h3>Lägg till spel</h3>
+  <label class="shot"><input type="file" id="bf-img" accept="image/*" hidden><span>📷 Läs från skärmdump</span></label>
   <label>Spel<input id="bf-l" required></label>
   <div class="af">
    <label>Odds<input id="bf-o" inputmode="decimal"></label>
@@ -854,6 +856,56 @@ function lagBind(){
  $('#prof-back').onclick=e=>{e.preventDefault();go('lag')};
 }
 
+/* ---------- Läs spel från skärmdump ----------
+   Tesseract.js (OCR) körs i webbläsaren med filerna i docs/ocr, så bilden lämnar aldrig telefonen.
+   Texten tolkas med enkla regler för svenska spelkuponger (Unibet, Svenska Spel, bet365 med flera):
+   insats, möjlig vinst eller utbetalning, odds och vad man spelat på. Odds räknas som vinst/insats
+   när båda hittas, eftersom det är säkrast. Allt fylls i formuläret så att du kan rätta innan du sparar. */
+let OCRW=null;
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+async function ocrWorker(log){if(OCRW)return OCRW;if(!window.Tesseract)await loadScript('ocr/tesseract.min.js');
+ OCRW=await Tesseract.createWorker(['swe','eng'],1,{workerPath:new URL('ocr/worker.min.js',location.href).href,corePath:new URL('ocr/',location.href).href,langPath:new URL('ocr/lang',location.href).href,gzip:true,logger:m=>log&&m.status&&log(m)});return OCRW}
+function prepImage(file){return new Promise((ok,no)=>{const img=new Image();img.onload=()=>{const sc=Math.min(2,2000/Math.max(img.width,img.height))||1,c=document.createElement('canvas');c.width=img.width*sc;c.height=img.height*sc;const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);
+  const d=x.getImageData(0,0,c.width,c.height),a=d.data;let sum=0;for(let i=0;i<a.length;i+=4)sum+=0.299*a[i]+0.587*a[i+1]+0.114*a[i+2];const dark=sum/(a.length/4)<128;
+  for(let i=0;i<a.length;i+=4){let g=0.299*a[i]+0.587*a[i+1]+0.114*a[i+2];if(dark)g=255-g;a[i]=a[i+1]=a[i+2]=g}x.putImageData(d,0,0);URL.revokeObjectURL(img.src);ok(c)};img.onerror=no;img.src=URL.createObjectURL(file)})}
+const KW={stake:/(total)?insats|satsat|satsa|stake|spelat för/i,pay:/möjlig (vinst|utbetalning)|potentiell|utbetalning|returns?|payout|att vinna|vinst/i,odds:/total ?odds|kombinerat odds|odds/i,
+ junk:/kvitto|kupong|spel-?id|bet ?id|referens|datum|tid\b|placerat|lagt|kontant|cash ?out|dela|kopiera|mina spel|öppna|avgjorda|saldo|logga|kr$|^\W*$/i};
+const NUM=/(\d{1,3}(?:[  .]\d{3})*(?:[.,]\d{1,2})|\d+(?:[.,]\d{1,2})?)/g;
+const toNum=s=>{if(s==null)return null;s=String(s).replace(/[  ]/g,'');if(/\.\d{3}(\D|$)/.test(s)&&!/,/.test(s))s=s.replace(/\./g,'');const v=parseFloat(s.replace(',','.'));return isNaN(v)?null:v};
+function parseSlip(text){
+ const L=text.split('\n').map(x=>x.replace(/[|·•]/g,' ').replace(/\s+/g,' ').trim()).filter(x=>x.length>1);
+ const after=(re,i0=0)=>{for(let i=i0;i<L.length;i++){if(!re.test(L[i]))continue;const n=[...L[i].replace(re,' ').matchAll(NUM)].map(m=>toNum(m[1])).filter(v=>v!=null);if(n.length)return n[n.length-1];const n2=[...(L[i+1]||'').matchAll(NUM)].map(m=>toNum(m[1])).filter(v=>v!=null);if(n2.length)return n2[0]}return null};
+ const stake=after(KW.stake),pay=after(KW.pay);
+ let odds=null;
+ if(stake&&pay&&pay>stake)odds=Math.round(pay/stake*100)/100;
+ if(!odds){const o=after(/total ?odds|kombinerat odds/i)??after(/\bodds\b/i);if(o&&o>1&&o<10000)odds=o}
+ if(!odds){const c=L.filter(x=>/^\d{1,3}[.,]\d{2}$/.test(x)).map(toNum).filter(v=>v>1.01&&v<1000);if(c.length===1)odds=c[0];else if(c.length>1)odds=Math.round(c.reduce((a,b)=>a*b,1)*100)/100}
+ const words=L.filter(x=>/[a-zåäö]{3}/i.test(x)&&!KW.stake.test(x)&&!KW.pay.test(x)&&!/^odds\b/i.test(x)&&!KW.junk.test(x));
+ const clean=x=>x.replace(/\s+\d{1,4}[.,]\d{2}\s*$/,'').trim();
+ const TYPE=/^(singel|single|kombination|kombi|dubbel|trippel|system|bet ?builder|spelbyggare|accumulator|acca)\b/i;
+ const type=words.find(x=>TYPE.test(x));
+ const match=words.find(x=>/\s[-–]\s|\svs\.?\s|\smot\s/i.test(x));
+ const sel=words.filter(x=>x!==match&&x!==type).map(clean).filter(Boolean).slice(0,6);
+ const label=((type&&!/singel|single/i.test(type)?clean(type)+': ':'')+[match,...sel].filter(Boolean).join(' · ')).slice(0,160);
+ const dm=text.match(/(20\d\d)-(\d\d)-(\d\d)/)||text.match(/(\d{1,2})[./](\d{1,2})[./](20\d\d)/);
+ let d=null;if(dm){d=dm[1].length===4?dm[1]+'-'+dm[2]+'-'+dm[3]:dm[3]+'-'+String(dm[2]).padStart(2,'0')+'-'+String(dm[1]).padStart(2,'0')}
+ return{stake,pay,odds,label,d,lines:L}}
+async function readSlip(file){
+ const info=$('#bf-info');info.textContent='Läser skärmdumpen … (första gången laddas läsaren, några sekunder)';
+ try{const c=await prepImage(file);const w=await ocrWorker(m=>{if(m.status==='recognizing text')info.textContent='Läser skärmdumpen … '+Math.round((m.progress||0)*100)+' %'});
+  const{data}=await w.recognize(c);const r=parseSlip(data.text||'');
+  if(r.label&&!$('#bf-l').value)$('#bf-l').value=r.label;else if(r.label)$('#bf-l').value=r.label;
+  if(r.odds)$('#bf-o').value=String(r.odds).replace('.',',');
+  if(r.stake)$('#bf-s').value=String(r.stake).replace('.',',');
+  if(r.pay){$('#bf-pw').hidden=false;$('#bf-p').value=String(r.pay).replace('.',',')}
+  if(r.d)$('#bf-d').value=r.d;
+  const note='Från skärmdump: '+r.lines.filter(x=>!KW.junk.test(x)).slice(0,10).join(' / ');
+  $('#bf-n').value=($('#bf-n').value?$('#bf-n').value+'\n':'')+note.slice(0,500);
+  const miss=[!r.odds&&'odds',!r.stake&&'insats',!r.label&&'spel'].filter(Boolean);
+  info.textContent=miss.length?'Klart, men hittade inte '+miss.join(', ')+'. Fyll i det som saknas.':'Klart! Kontrollera spel, odds och insats innan du sparar.';
+ }catch(e){info.textContent='Kunde inte läsa bilden: '+(e.message||e)}
+}
+
 /* ---------- Dagens värdelista ----------
    Hörnor: hörnmodellen (lagstyrka på tre säsonger, negativ binomial) mot bästa odds hos svenska bolag.
    Den slog spelbolagen i ett första test på 152 toppligamatcher, men det är inte säkerställt.
@@ -1206,6 +1258,8 @@ function betBind(){
   try{const r=await store.add(b);BETS.push(r);$('#bd').close();loadBets()}catch(x){$('#bf-info').textContent='Kunde inte spara: '+(x.code||x.message)}
   $('#bf-ok').disabled=false};
  $('#b-new').onclick=()=>openBet({mk:'CUST',d:TODAY});
+ $('#bf-img').onchange=e=>{const f=e.target.files?.[0];if(f)readSlip(f);e.target.value=''};
+ $('#b-shot').onclick=()=>{openBet({mk:'CUST',d:TODAY});$('#bf-img').click()};
  $('#b-flt').onclick=e=>{const b=e.target.closest('button');if(!b)return;BF=b.dataset.f;document.querySelectorAll('#b-flt button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderBets()};
  $('#b-tab').onchange=async e=>{const s=e.target.closest('select');if(!s)return;const b=BETS.find(x=>x.id===s.dataset.id);if(!b)return;b.status=s.value;b.auto=false;await store.upd(b.id,{status:b.status,auto:false});renderBets()};
  $('#b-tab').onclick=async e=>{const d=e.target.closest('button[data-del]');if(!d)return;if(d.dataset.arm!=='1'){d.dataset.arm='1';d.textContent='Ta bort?';setTimeout(()=>{d.dataset.arm='';d.textContent='×'},3000);return}await store.del(d.dataset.del);BETS=BETS.filter(x=>x.id!==d.dataset.del);renderBets()};
