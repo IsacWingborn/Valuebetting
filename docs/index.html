@@ -496,6 +496,12 @@ async function boot(){
   DB.fx=await fetch('data/fixtures.json',{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[]);
   BT=await fetch('data/backtest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
   RT=await fetch('data/ratings.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  // Cuperna: matcher och kommande matcher från Highlightly, och vilket lag som hör till vilken liga.
+  const CU=await fetch('data/cups.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  TEAMS=await fetch('data/players/teams.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
+  if(CU){await Promise.all((CU.cups||[]).filter(x=>x.n||CU.fixtures.some(f=>f.div===x.code)).map(async x=>{try{const j=await fetch('data/'+encodeURIComponent(x.code)+'.json',{cache:'no-cache'}).then(r=>r.json());
+    DB.lg[x.code]={name:x.name,src:AUTO,cup:true,m:j.matches.map(r=>Object.fromEntries(j.cols.map((k,i)=>[k,r[i]])))}}catch(e){}}));
+   DB.fx=DB.fx.concat((CU.fixtures||[]).filter(f=>DB.lg[f.div]))}
  }catch(e){say('Kunde inte hämta den automatiska datan. Du kan dra in filer själv nedan.')}
  const up=ST.get('vb.lg',{});for(const[k,v]of Object.entries(up)){const a=DB.lg[k];const last=x=>x?.m?.map(m=>m.d).sort().pop()||'';if(!a||last(v)>last(a))DB.lg[k]=v}
  const uf=ST.get('vb.fx',null);if(uf&&!DB.fx.length)DB.fx=uf;
@@ -546,7 +552,7 @@ async function files(list){
  render();
 }
 
-const teams=c=>[...new Set((DB.lg[c]?.m||[]).flatMap(m=>[m.h,m.a]))].sort((x,y)=>x.localeCompare(y,'sv'));
+const teams=c=>[...new Set([...(DB.lg[c]?.m||[]).flatMap(m=>[m.h,m.a]),...(DB.lg[c]?.cup?DB.fx.filter(f=>f.div===c).flatMap(f=>[f.h,f.a]):[])])].sort((x,y)=>x.localeCompare(y,'sv'));
 const games=(c,t,v,n)=>{const g=(DB.lg[c]?.m||[]).filter(m=>v==='h'?m.h===t:v==='a'?m.a===t:(m.h===t||m.a===t)).sort((x,y)=>x.d<y.d?1:-1);return n?g.slice(0,n):g};
 const per=(m,t)=>{const H=m.h===t;return{d:m.d,H,opp:H?m.a:m.h,gf:H?m.hg:m.ag,ga:H?m.ag:m.hg,xf:H?m.hx:m.ax,xa:H?m.ax:m.hx,sf:H?m.hs:m.as,stf:H?m.hst:m.ast,sta:H?m.ast:m.hst,cf:H?m.hc:m.ac,ca:H?m.ac:m.hc,kf:H?add(m.hy,m.hr):add(m.ay,m.ar),ka:H?add(m.ay,m.ar):add(m.hy,m.hr),ref:m.ref}};
 function agg(list,t){
@@ -563,6 +569,7 @@ const meanOf=(arr,f)=>{const v=arr.map(f).filter(x=>x!=null&&!isNaN(x));return v
 const str=(vals,mu,k=4)=>{const v=vals.filter(x=>x!=null&&!isNaN(x));if(!mu)return 1;return((v.reduce((s,x)=>s+x,0)+k*mu)/(v.length+k))/mu};
 const KC=40; // krympning för hörnor och kort, vald efter bakåttest
 function model(c,H,A,n,b,ref){
+ if(DB.lg[c]?.cup)return cupModel(c,H,A);
  const M=DB.lg[c].m;
  const mu={hg:meanOf(M,m=>bl(m.hg,m.hx,b)),ag:meanOf(M,m=>bl(m.ag,m.ax,b)),hc:meanOf(M,m=>m.hc),ac:meanOf(M,m=>m.ac),hk:meanOf(M,m=>add(m.hy,m.hr)),ak:meanOf(M,m=>add(m.ay,m.ar))};
  const hm=games(c,H,'h',n),am=games(c,A,'a',n);
@@ -723,6 +730,35 @@ function cardMarket(){const ho=hlOdds(),mod=(R.kh??0)+(R.ka??0);if(!ho||!mod)ret
  if(!L.length)return{f:1,mu:null};let best=null,be=1e9;
  for(let m=1;m<=9;m+=0.02){const e=L.reduce((s,[l,p])=>s+(over(m,l,R.kd||1)-p)**2,0);if(e<be){be=e;best=m}}
  return{f:clamp(best/mod,0.7,1.4),mu:best}}
+/* ---------- Cuper ----------
+   Cuperna (Champions League, Europa League, Conference League och de nationella cuperna) hämtas från
+   Highlightly. Lag från olika ligor är svåra att jämföra direkt, så:
+   - Mål och 1X2: väntade mål räknas ur spelbolagens odds (1X2 och över/under 2,5). Saknas odds används
+     lagens styrka i sina hemmaligor.
+   - Hörnor och kort: lagens styrka i sina hemmaligor (lagstyrkemodellen), korten förankras i kortodds
+     när sådana finns.
+   - Spelarprops: spelarnas siffror från hemmaligan plus cupmatcherna. */
+let TEAMS={};
+function domOf(name){const code=TEAMS[name];if(!code||!DB.lg[code]||DB.lg[code].cup)return null;const fd=matchTeam(name,teams(code));return fd?{code,fd}:null}
+function mktGoals(fx){const m=mktProb(fx);if(m['1']==null)return null;let best=null,be=1e9;
+ for(let lh=0.2;lh<=4.001;lh+=0.05)for(let la=0.2;la<=4.001;la+=0.05){const a=pmf(lh,10),b=pmf(la,10);let p1=0,p2=0,o=0;
+  for(let i=0;i<=10;i++)for(let j=0;j<=10;j++){const q=a[i]*b[j];if(i>j)p1+=q;else if(i<j)p2+=q;if(i+j>2)o+=q}
+  const e=(p1-m['1'])**2+(p2-m['2'])**2+(m.O25!=null?(o-m.O25)**2:0);if(e<be){be=e;best=[lh,la]}}return best}
+function cupModel(c,H,A){
+ const M=DB.lg[c].m,fx=DB.fx.filter(f=>f.div===c&&f.h===H&&f.a===A).sort((x,y)=>x.d<y.d?1:-1)[0],dh=domOf(H),da=domOf(A);
+ let g=fx?mktGoals(fx):null,src='oddsen';
+ if(!g){const rh=dh&&RT?.leagues?.[dh.code],ra=da&&RT?.leagues?.[da.code],th=rh?.t?.[dh.fd],ta=ra?.t?.[da.fd];
+  if(th&&ta){g=[Math.exp(rh.c+rh.h+th[0]+ta[1]),Math.exp(ra.c+ta[0]+th[1])];src='hemmaligorna'}else{g=[1.45,1.15];src='ett schablonvärde (för lite data)'}}
+ const side=k=>{const rh=dh&&RT?.leagues?.[dh.code]?.[k],ra=da&&RT?.leagues?.[da.code]?.[k],th=rh?.t?.[dh.fd],ta=ra?.t?.[da.fd];if(!th||!ta)return null;
+  return[Math.exp(rh.c+rh.h+th[0]+ta[1])*(rh.season||1),Math.exp(ra.c+ta[0]+th[1])*(ra.season||1),rh.disp||1]};
+ const C=side('corners'),K=side('cards');
+ const mu={hg:meanOf(M,m=>m.hg),ag:meanOf(M,m=>m.ag),hc:meanOf(M,m=>m.hc),ac:meanOf(M,m=>m.ac),hk:meanOf(M,m=>m.hy),ak:meanOf(M,m=>m.ay)};
+ return{lh:g[0],la:g[1],rho:-0.06,src:src+' (cup'+(dh&&da?', '+esc(DB.lg[dh.code].name)+' mot '+esc(DB.lg[da.code].name):'')+')',cd:C?.[2]||1.2,kd:K?.[2]||1.05,derby:false,
+  ch:C?.[0]??mu.hc,ca:C?.[1]??mu.ac,kh:K?.[0]??mu.hk,ka:K?.[1]??mu.ak,rf:1,ravg:null,rn:0,nh:games(c,H,'h',0).length,na:games(c,A,'a',0).length,mu}}
+// Spelardata för en cupmatch: cupens rader plus lagens hemmaligor.
+async function cupRaw(code,H,A){const X=await loadRaw(code)||[];const ds=[...new Set([TEAMS[H],TEAMS[A]].filter(Boolean))];
+ const Ds=await Promise.all(ds.map(loadRaw));const out=[...X];out.prevRows=[];for(const D of Ds){if(!D)continue;out.push(...D);out.prevRows.push(...(D.prevRows||[]))}return out}
+
 /* ---------- Bet builder ----------
    Simulerar matchen 20 000 gånger så att benen hänger ihop som i verkligheten:
    1. Resultatet dras ur modellens resultatmatris (Dixon-Coles), så 1X2 och mål stämmer med tabellen ovan.
@@ -1040,7 +1076,7 @@ const PMK={goal:'gör mål',sot1:'1+ skott på mål',sot2:'2+ skott på mål',sh
 const PRES={goal:r=>r.g>=1,sot1:r=>r.sot>=1,sot2:r=>r.sot>=2,sh2:r=>r.sh>=2,card:r=>r.c>=1};
 let PLV=[];
 async function renderPl(){
- const box=$('#pl'),code=S.lg;const[X]=await Promise.all([loadRaw(code),loadLU(),loadPl(code)]);
+ const box=$('#pl'),code=S.lg;const[X]=await Promise.all([DB.lg[code]?.cup?cupRaw(code,S.h,S.a):loadRaw(code),loadLU(),loadPl(code)]);
  if(code!==S.lg)return;
  if(!X||!X.length){bbPlayers([]);if(BB.key!==S.lg+S.h+S.a){BB.legs=[];BB.key=S.lg+S.h+S.a}renderBB();const st=PLI.st?.leagues?.[code];box.innerHTML='<p class="note">'+(st?'Spelarstatistiken samlas in. '+st.done+' matcher klara, '+st.left+' kvar.':'Ingen spelarstatistik för '+esc(DB.lg[code]?.name||code)+' än. Den samlas in varje natt för ligorna i scripts/fetch_players.py.')+'</p>';return}
  await loadOdds(code);if(code!==S.lg)return;

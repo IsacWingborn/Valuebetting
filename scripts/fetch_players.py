@@ -47,8 +47,21 @@ LEAGUES = {
     "DNK": ("Superliga", "Denmark"), "FIN": ("Veikkausliiga", "Finland"),
 }
 
+# Europacuper och nationella cuper. Namnen provas i tur och ordning; land None = ingen landsfiltrering.
+CUPS = {
+    "CL": (["UEFA Champions League", "Champions League"], None),
+    "EL": (["UEFA Europa League", "Europa League"], None),
+    "ECL": (["UEFA Conference League", "UEFA Europa Conference League", "Conference League", "Europa Conference League"], None),
+    "FAC": (["FA Cup"], "England"), "EFL": (["League Cup", "EFL Cup", "Carabao Cup"], "England"),
+    "CDR": (["Copa del Rey"], "Spain"), "CIT": (["Coppa Italia"], "Italy"),
+    "DFB": (["DFB Pokal"], "Germany"), "CDF": (["Coupe de France"], "France"),
+}
+CUP_NAMES = {"CL": "Champions League", "EL": "Europa League", "ECL": "Conference League", "FAC": "FA-cupen",
+             "EFL": "Ligacupen", "CDR": "Copa del Rey", "CIT": "Coppa Italia", "DFB": "DFB-Pokal", "CDF": "Coupe de France"}
+LEAGUES = {**LEAGUES, **CUPS}
+
 # Toppligorna hämtas först. HIGHLIGHTLY_ONLY="E0,SP1" begränsar en körning till vissa ligor.
-TOP = ["E0", "SP1", "I1", "D1", "F1"]
+TOP = ["E0", "SP1", "I1", "D1", "F1", "CL", "EL", "ECL"]
 ONLY = [c.strip() for c in os.environ.get("HIGHLIGHTLY_ONLY", "").split(",") if c.strip()]
 if ONLY:
     LEAGUES = {c: v for c, v in LEAGUES.items() if c in ONLY}
@@ -284,7 +297,100 @@ def write_upcoming(state, today):
 
 def seen_entry(m, now):
     return [str(m.get("date", ""))[:10], finished(m, now), g(m, "homeTeam", "name", default=""),
-            g(m, "awayTeam", "name", default=""), str(m.get("date", ""))]
+            g(m, "awayTeam", "name", default=""), str(m.get("date", "")), str(g(m, "state", "score", "current", default="") or "")]
+
+
+def parse_stats(j):
+    """Lagstatistik per match (hörnor m.m.) som {lagnamn: {visningsnamn: värde}}."""
+    out = {}
+    for t in as_list(j):
+        name = g(t, "team", "name", default="")
+        d = {}
+        for x in t.get("statistics") or []:
+            if isinstance(x, dict) and x.get("displayName") is not None:
+                d[str(x["displayName"])] = x.get("value")
+        out[name] = d
+    return out
+
+
+def stat_val(d, *names):
+    for k, v in (d or {}).items():
+        if k.lower() in names:
+            try:
+                return float(str(v).rstrip("%"))
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def build_cups(state, today):
+    """Bygger ligafiler i football-datas format för cuperna, så att sidan kan visa dem som ligor."""
+    from fetch_data import COLS
+    try:
+        from zoneinfo import ZoneInfo
+        uk = ZoneInfo("Europe/London")
+    except Exception:
+        uk = dt.timezone.utc
+    data = os.path.join(OUT, "..")
+    index, fixtures = [], []
+    for code in CUPS:
+        L = state.get("leagues", {}).get(code)
+        if not L or not L.get("id"):
+            continue
+        raw = load(f"raw-{code}.json", [])
+        stats = load(f"stats-{code}.json", {})
+        odds = load(f"odds-{code}.json", {})
+        agg = {}
+        for r in raw:
+            x = dict(zip(RAW_COLS, r))
+            a = agg.setdefault((x["m"], x["team"]), {"xg": 0, "sh": 0, "sot": 0, "fo": 0, "yc": 0})
+            for k in a:
+                a[k] += x.get(k) or 0
+        rows = []
+        for mid, e in L["seen"].items():
+            if len(e) < 6:
+                continue
+            o = (odds.get(mid) or {}).get("o", {})
+            avg = lambda mk, v: (o.get(mk) or {}).get(v, [None])[0]
+            if e[1]:
+                sc = e[5].replace(" ", "").split("-")
+                if len(sc) != 2 or not all(x.isdigit() for x in sc):
+                    continue
+                h, a = e[2], e[3]
+                ah, aa = agg.get((mid, h)), agg.get((mid, a))
+                st = stats.get(mid, {})
+                corn = lambda t: stat_val(st.get(t), "corner kicks", "corners")
+                rows.append([e[0], h, a, int(sc[0]), int(sc[1]), "",
+                             round(ah["xg"], 2) if ah else None, round(aa["xg"], 2) if aa else None,
+                             ah["sh"] if ah else None, aa["sh"] if aa else None, ah["sot"] if ah else None, aa["sot"] if aa else None,
+                             ah["fo"] if ah else None, aa["fo"] if aa else None, corn(h), corn(a),
+                             ah["yc"] if ah else None, aa["yc"] if aa else None, 0 if ah else None, 0 if aa else None,
+                             avg("1X2", "Home"), avg("1X2", "Draw"), avg("1X2", "Away"), avg("G2.5", "Over"), avg("G2.5", "Under")])
+            elif e[0] >= today.isoformat() and e[0] <= (today + dt.timedelta(days=14)).isoformat():
+                try:
+                    k = dt.datetime.fromisoformat(e[4].replace("Z", "+00:00")).astimezone(uk)
+                except ValueError:
+                    continue
+                fixtures.append({"div": code, "d": k.strftime("%Y-%m-%d"), "t": k.strftime("%H:%M"), "h": e[2], "a": e[3], "ref": "",
+                                 "oh": avg("1X2", "Home"), "od": avg("1X2", "Draw"), "oa": avg("1X2", "Away"),
+                                 "oo": avg("G2.5", "Over"), "ou": avg("G2.5", "Under")})
+        rows.sort(key=lambda r: r[0])
+        with open(os.path.join(data, f"{code}.json"), "w", encoding="utf-8") as f:
+            json.dump({"code": code, "name": CUP_NAMES[code], "cols": COLS, "matches": rows, "cup": True}, f, ensure_ascii=False, separators=(",", ":"))
+        index.append({"code": code, "name": CUP_NAMES[code], "n": len(rows), "last": rows[-1][0] if rows else ""})
+    with open(os.path.join(data, "cups.json"), "w", encoding="utf-8") as f:
+        json.dump({"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "cups": index, "fixtures": fixtures},
+                  f, ensure_ascii=False, separators=(",", ":"))
+    # Highlightly-lagnamn till hemmaliga, för att koppla cuplag till sin liga på sidan.
+    teams = {}
+    for code, L in state.get("leagues", {}).items():
+        if code in CUPS:
+            continue
+        for e in L["seen"].values():
+            for t in e[2:4]:
+                if t:
+                    teams[t] = code
+    save("teams.json", teams)
 
 
 def used_today(state, today):
@@ -436,14 +542,19 @@ def main():
             L = state["leagues"].setdefault(code, {"id": None, "listed": False, "seen": {}, "done": []})
             L.setdefault("odds_done", [])
             if not L["id"]:
-                res = as_list(api("/leagues", leagueName=lname, countryName=country, season=season))
-                exact = [x for x in res if str(x.get("name", "")).lower() == lname.lower()]
+                exact, seen_names = [], []
+                for nm in (lname if isinstance(lname, list) else [lname]):
+                    res = as_list(api("/leagues", leagueName=nm, countryName=country, season=season))
+                    seen_names += [x.get("name") for x in res][:5]
+                    exact = [x for x in res if str(x.get("name", "")).lower() == nm.lower()]
+                    if exact:
+                        break
                 if not exact:
-                    log.append(f"{code}: hittade ingen liga '{lname}' i {country}: {[x.get('name') for x in res][:8]}")
+                    log.append(f"{code}: hittade ingen liga {lname} i {country}: {seen_names[:10]}")
                     continue
                 L["id"] = exact[0]["id"]
                 log.append(f"{code}: liga-id {L['id']} ({exact[0].get('name')})")
-            if any(len(e) < 5 for e in L["seen"].values()):
+            if any(len(e) < (6 if code in CUPS else 5) for e in L["seen"].values()):
                 L["listed"] = False
             if not L["listed"]:
                 offset = 0
@@ -467,7 +578,7 @@ def main():
                     e[1] = True
 
         # Förra säsongen för toppligorna: bara box score, ger mer underlag per spelare.
-        for code in [c for c in TOP if c in LEAGUES and state["leagues"].get(c, {}).get("id")]:
+        for code in [c for c in TOP[:5] if c in LEAGUES and state["leagues"].get(c, {}).get("id")]:
             Q = state.setdefault("prev", {}).setdefault(code, {"season": season - 1, "listed": False, "seen": {}, "done": []})
             if not Q["listed"]:
                 offset = 0
@@ -489,13 +600,21 @@ def main():
         recent = (today - dt.timedelta(days=3)).isoformat()
         soon = (today + dt.timedelta(days=2)).isoformat()
         tasks = []
+        known = {t for c, L in state["leagues"].items() if c not in CUPS for e in L["seen"].values() for t in e[2:4]}
+        cstats = {c: load(f"stats-{c}.json", {}) for c in state["leagues"] if c in CUPS}
         for code, L in state["leagues"].items():
             if code not in LEAGUES:
                 continue
+            if code in CUPS:  # bara cupmatcher där minst ett lag finns i våra ligor (inte amatörlag)
+                for mid, e in L["seen"].items():
+                    if e[1] and (e[2] in known or e[3] in known) and mid not in cstats[code]:
+                        tasks.append((0 if e[0] >= recent else 3, e[0], "stats", code, mid))
             old = {r[0] for r in raws[code] if len(r) < len(RAW_COLS)}
             done, odone = set(L["done"]) - old, set(L.get("odds_done", []))
             for mid, e in L["seen"].items():
                 d = e[0]
+                if code in CUPS and not (e[2] in known or e[3] in known):
+                    continue
                 if e[1] and mid not in done:
                     tasks.append((0 if d >= recent and mid not in old else 3, d, "box", code, mid))
                 if e[1] and mid not in odone:
@@ -515,6 +634,9 @@ def main():
             L = state["leagues"][code]
             e = L["seen"].get(mid, [])
             try:
+                if kind == "stats":
+                    cstats[code][mid] = parse_stats(api(f"/statistics/{mid}"))
+                    continue
                 if kind == "prev":
                     Q = state["prev"][code]
                     e = Q["seen"].get(mid, [])
@@ -553,6 +675,8 @@ def main():
                 save(f"odds-{code}.json", odds[code])
         for code, rows in prevraw.items():
             save(f"raw-{code}-prev.json", rows)
+        for code, st in (locals().get("cstats") or {}).items():
+            save(f"stats-{code}.json", st)
         left = {c: sum(1 for m, e in L["seen"].items() if e[1] and m not in set(L["done"]))
                 for c, L in state.get("leagues", {}).items()}
         oleft = {c: sum(1 for m, e in L["seen"].items() if e[1] and m not in set(L.get("odds_done", [])))
@@ -562,6 +686,10 @@ def main():
         state["budget"] = {"day": today.isoformat(), "used": calls}
         save("state.json", state)
         write_upcoming(state, today)
+        try:
+            build_cups(state, today)
+        except Exception as ex:  # cupfilerna får inte stoppa resten
+            print("Varning: cupfiler", ex)
         save("index.json", {"updated": state["updated"], "season": season,
                             "leagues": {c: {"done": len(L["done"]), "left": left.get(c, 0),
                                             "odds": len(L.get("odds_done", [])), "odds_left": oleft.get(c, 0),
