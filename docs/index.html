@@ -432,9 +432,9 @@ function renderData(){
  $('#st').innerHTML='<thead><tr><th>Liga</th><th>Matcher</th><th>Senaste</th><th>Källa</th></tr></thead><tbody>'+Object.entries(DB.lg).map(([c,v])=>'<tr><td>'+esc(v.name)+'</td><td>'+v.m.length+'</td><td>'+esc(nice(v.m.map(m=>m.d).sort().pop()))+'</td><td>'+esc(v.src)+'</td></tr>').join('')+'<tr><td>Kommande matcher</td><td>'+DB.fx.length+'</td><td>'+esc(nice(DB.fx.map(f=>f.d).sort().pop()))+'</td><td></td></tr></tbody>';
 }
 const PL={},PLI={st:null};
-const ALIAS={man:'manchester',utd:'united',"nott'm":'nottingham',nottm:'nottingham',wolves:'wolverhampton',spurs:'tottenham',weds:'wednesday',qpr:'queens park rangers',brom:'bromwich',mk:'milton keynes',afc:'',fc:'',cf:'',sc:'',the:'',and:'',hotspur:'',albion:'',town:'',city:'',rovers:'',county:'',athletic:''};
+const ALIAS={man:'manchester',peterboro:'peterborough',utd:'united',"nott'm":'nottingham',nottm:'nottingham',wolves:'wolverhampton',spurs:'tottenham',weds:'wednesday',qpr:'queens park rangers',brom:'bromwich',mk:'milton keynes',afc:'',fc:'',cf:'',sc:'',the:'',and:'',hotspur:'',albion:'',town:'',city:'',rovers:'',county:'',athletic:''};
 const toks=n=>String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,' ').replace(/[^a-z0-9' ]/g,' ').split(/\s+/).flatMap(t=>(ALIAS[t]??t).split(' ')).filter(Boolean);
-function matchTeam(name,cands){const a=new Set(toks(name));let best=null,bs=0;for(const c of cands){const b=new Set(toks(c));const i=[...a].filter(x=>b.has(x)).length;const sc=i/Math.max(1,Math.min(a.size,b.size));if(sc>bs){bs=sc;best=c}}return bs>=0.5?best:null}
+function matchTeam(name,cands){const a=new Set(toks(name));let best=null,bs=0;for(const c of cands){const b=new Set(toks(c));const i=[...a].filter(x=>b.has(x)).length;const sc=i/Math.max(1,new Set([...a,...b]).size)+(String(c).toLowerCase()===String(name).toLowerCase()?1:0);if(sc>bs){bs=sc;best=c}}return bs>=0.5?best:null}
 async function loadPl(code){
  if(PL[code]!==undefined)return PL[code];
  PL[code]=null;
