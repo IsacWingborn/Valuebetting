@@ -50,7 +50,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 .tabs a{flex:none;color:var(--chalk);text-decoration:none;padding:10px 14px;border-radius:999px;font-weight:600;font-size:16px;white-space:nowrap}
 .tabs a:hover{background:rgb(255 255 255/.08)}
 .tabs a[aria-current=page]{background:var(--card);color:var(--cardink)}
-.brand{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:24px;letter-spacing:.04em;color:var(--chalk);padding:6px 12px 6px 0;flex:none;display:flex;align-items:center;gap:6px}.brand b{color:var(--card)}.brand i{width:8px;height:8px;border-radius:50%;background:var(--card);box-shadow:0 0 10px var(--card)}
+.brand{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:24px;letter-spacing:.04em;color:var(--chalk);padding:6px 12px 6px 0;flex:none;display:flex;align-items:center;gap:6px}.brand b{color:var(--card)}a.brand{text-decoration:none;cursor:pointer}.brand.spin i{animation:pulse .6s ease-in-out infinite alternate}@keyframes pulse{to{transform:scale(1.8);opacity:.4}}.brand i{width:8px;height:8px;border-radius:50%;background:var(--card);box-shadow:0 0 10px var(--card)}
 #oversikt{padding-top:clamp(20px,3vw,40px)}
 .ov{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px rgb(14 21 48/.04),0 8px 24px rgb(14 21 48/.05);padding:16px 18px;display:grid;gap:8px;align-content:start}
@@ -66,7 +66,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 .wide{grid-column:1/-1}
 </style>
 <nav class="tabs" id="tabs" aria-label="Delar av sidan">
- <span class="brand"><i></i>IW <b>BET</b></span>
+ <a href="./" class="brand" id="brand" title="Ladda om sidan" aria-label="IW BET, ladda om sidan"><i></i>IW <b>BET</b></a>
  <a href="#oversikt">Översikt</a><a href="#vardelista">Värde</a><a href="#matcher">Matcher</a><a href="#analys">Matchanalys</a><a href="#lag">Lag</a><a href="#stryktipset">Stryktipset</a><a href="#spel">Mina spel</a><a href="#topp">Topplista</a><a href="#data">Data</a>
 </nav>
 <section class="band" id="lag" data-view="lag">
@@ -1417,6 +1417,9 @@ const dz=$('#drop');
 dz.addEventListener('drop',e=>{const f=[...(e.dataTransfer?.files||[])];if(f.length)files(f)});
 $('#wipe').onclick=()=>{try{localStorage.removeItem('vb.lg');localStorage.removeItem('vb.fx')}catch(e){}location.reload()};
 stkBind();betBind();lbBind();vlBind();lagBind();feedBind();
+// Loggan laddar om sidan. En ny adress per tryck gör att hemskärmsappen hämtar senaste versionen
+// i stället för en sparad kopia. Vyn (#flik) behålls.
+$('#brand').onclick=e=>{e.preventDefault();$('#brand').classList.add('spin');location.replace(location.pathname+'?v='+Date.now()+location.hash)};
 boot().then(fbInit);
 }
 </script>
