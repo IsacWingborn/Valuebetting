@@ -467,6 +467,10 @@ def lineups():
             save(f"odds-{c}.json", o)
         save("state.json", state)
         write_upcoming(state, today)
+        try:
+            build_cups(state, today)
+        except Exception as ex:  # cupfilerna får inte stoppa resten
+            print("Varning: cupfiler", ex)
         for line in log:
             print(line)
         print(f"Anrop i dag: {calls}")
