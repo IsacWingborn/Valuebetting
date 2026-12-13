@@ -913,14 +913,22 @@ function loadScript(src){return new Promise((ok,no)=>{const s=document.createEle
 async function ocrWorker(log){if(OCRW)return OCRW;if(!window.Tesseract)await loadScript('ocr/tesseract.min.js');
  OCRW=await Tesseract.createWorker(['swe','eng'],1,{workerPath:new URL('ocr/worker.min.js',location.href).href,corePath:new URL('ocr/',location.href).href,langPath:new URL('ocr/lang',location.href).href,gzip:true,logger:m=>log&&m.status&&log(m)});return OCRW}
 function prepImage(file){return new Promise((ok,no)=>{const img=new Image();img.onload=()=>{const sc=Math.min(2,2000/Math.max(img.width,img.height))||1,c=document.createElement('canvas');c.width=img.width*sc;c.height=img.height*sc;const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);
-  const d=x.getImageData(0,0,c.width,c.height),a=d.data;let sum=0;for(let i=0;i<a.length;i+=4)sum+=0.299*a[i]+0.587*a[i+1]+0.114*a[i+2];const dark=sum/(a.length/4)<128;
-  for(let i=0;i<a.length;i+=4){let g=0.299*a[i]+0.587*a[i+1]+0.114*a[i+2];if(dark)g=255-g;a[i]=a[i+1]=a[i+2]=g}x.putImageData(d,0,0);URL.revokeObjectURL(img.src);ok(c)};img.onerror=no;img.src=URL.createObjectURL(file)})}
+  const d=x.getImageData(0,0,c.width,c.height),a=d.data,W=c.width,band=Math.max(8,Math.round(c.height/120));
+  // Gråskala och invertering band för band: kupongen kan vara mörk medan resten av sidan är ljus.
+  for(let y0=0;y0<c.height;y0+=band){const y1=Math.min(c.height,y0+band);let sum=0,n=0;
+   for(let y=y0;y<y1;y++)for(let xx=0;xx<W;xx+=2){const i=(y*W+xx)*4;sum+=0.299*a[i]+0.587*a[i+1]+0.114*a[i+2];n++}
+   const dark=sum/n<110;for(let y=y0;y<y1;y++)for(let xx=0;xx<W;xx++){const i=(y*W+xx)*4;let g=0.299*a[i]+0.587*a[i+1]+0.114*a[i+2];if(dark)g=255-g;a[i]=a[i+1]=a[i+2]=g}}
+  x.putImageData(d,0,0);URL.revokeObjectURL(img.src);ok(c)};img.onerror=no;img.src=URL.createObjectURL(file)})}
 const KW={stake:/(total)?insats|satsat|satsa|stake|spelat för/i,pay:/möjlig (vinst|utbetalning)|potentiell|utbetalning|returns?|payout|att vinna|vinst/i,odds:/total ?odds|kombinerat odds|odds/i,
  junk:/kvitto|kupong|spel-?id|bet ?id|referens|datum|tid\b|placerat|lagt|kontant|cash ?out|dela|kopiera|mina spel|öppna|avgjorda|saldo|logga|kr$|^\W*$/i};
 const NUM=/(\d{1,3}(?:[  .]\d{3})*(?:[.,]\d{1,2})|\d+(?:[.,]\d{1,2})?)/g;
 const toNum=s=>{if(s==null)return null;s=String(s).replace(/[  ]/g,'');if(/\.\d{3}(\D|$)/.test(s)&&!/,/.test(s))s=s.replace(/\./g,'');const v=parseFloat(s.replace(',','.'));return isNaN(v)?null:v};
 function parseSlip(text){
- const L=text.split('\n').map(x=>x.replace(/[|·•»«]/g,' ').replace(/\s+/g,' ').trim()).filter(x=>x.length>1);
+ const L0=text.split('\n').map(x=>x.replace(/[|·•»«]/g,' ').replace(/\s+/g,' ').trim()).filter(x=>x.length>1);
+ // Börja vid kupongens rubrik om den finns (Singlar, Dubbel, Bet Builder …), så att resten av sidan
+ // bakom kupongen inte blandas in.
+ const st0=L0.findIndex(x=>/^(singlar|singel|single|kombination|kombi|dubbel|trippel|system|bet ?builder|spelbyggare|spelkupong|din kupong|kupong)\b/i.test(x));
+ const L=st0>=0?L0.slice(st0):L0;
  // Belopp i kronor: tal följt av kr/SEK, eller tal på rad med ett beloppsord.
  const money=x=>[...x.matchAll(/(\d{1,3}(?:[  .]\d{3})*(?:[.,]\d{1,2})|\d+(?:[.,]\d{1,2})?)\s*(?:kr|sek|:-)/gi)].map(m=>({v:toNum(m[1]),i:m.index}));
  const nums=x=>[...x.matchAll(NUM)].map(m=>({v:toNum(m[1]),i:m.index})).filter(n=>n.v!=null);
@@ -934,22 +942,29 @@ function parseSlip(text){
   if(s1>=0&&p1>=0){const o=s1<p1;const a=ns[0].v,b=ns[ns.length-1].v;if(ns.length>=2){stake??=o?a:b;pay??=o?b:a}else{const v=ns[0].v;if(src===x){if(ns[0].i<p1)stake??=v;else pay??=v}}}
   else if(s1>=0){stake??=(src===x?ns.find(n=>n.i>s1)||ns[0]:ns[0]).v}
   else{pay??=(src===x?ns.find(n=>n.i>p1)||ns[0]:ns[0]).v}}
+ if(pay==null){const m=L.flatMap(money).map(n=>n.v).filter(v=>v>0);if(m.length)pay=Math.max(...m)}
  if(stake!=null&&pay!=null&&stake>=pay){const all=L.flatMap(money).map(n=>n.v).filter(v=>v>0);const lo=Math.min(...all),hi=Math.max(...all);if(lo<hi){stake=lo;pay=hi}else stake=null}
  // Odds: helst utbetalning/insats, annars totalodds, annars produkten av benens odds.
  let odds=null;if(stake&&pay&&pay>stake)odds=Math.round(pay/stake*100)/100;
+ // Unibet m.fl.: "Singlar (1) @ 2.28" eller "Kombination @ 5.40"
+ if(!odds){const at=L.map(x=>x.match(/@\s*(\d{1,4}[.,]\d{2})/)).find(Boolean);if(at){const v=toNum(at[1]);if(v>1)odds=v}}
  if(!odds){for(const x of L){if(!/total ?odds|kombinerat odds|^odds\b/i.test(x))continue;const n=nums(x).map(n=>n.v).filter(v=>v>1&&v<10000);if(n.length){odds=n[n.length-1];break}}}
- const legOdds=[];for(const x of L){if(ST.test(x)||PY.test(x)||/kr\b|sek/i.test(x))continue;const m=x.match(/(?:^|\s)(\d{1,3}[.,]\d{2})\s*$/);if(m&&!/:\d\d\s*$/.test(x)){const v=toNum(m[1]);if(v>1.01&&v<200)legOdds.push(v)}}
+ // Odds per ben: tal sist på raden. Inte insatsrutan ("x 100.00"), klockslag eller jämna belopp.
+ const legOdds=[];for(const x of L){if(ST.test(x)||PY.test(x)||/kr\b|sek|@/i.test(x)||/^[x×]\s/i.test(x))continue;const m=x.match(/(?:^|\s)(\d{1,3}[.,]\d{2})\s*$/);if(m&&!/:\d\d\s*$/.test(x)){const v=toNum(m[1]);if(v>1.01&&v<50&&!(v>=10&&/[.,]00$/.test(m[1])))legOdds.push(v)}}
  if(!odds&&legOdds.length)odds=Math.round(legOdds.reduce((a,b)=>a*b,1)*100)/100;
- if(!stake&&pay&&odds)stake=Math.round(pay/odds*100)/100;
+ if(!stake&&pay&&odds){const est=pay/odds;const cand=L.flatMap(x=>nums(x)).map(n=>n.v).find(v=>Math.abs(v-est)/est<0.02);stake=cand??Math.round(est*100)/100}
  if(stake&&!pay&&odds)pay=Math.round(stake*odds*100)/100;
- const JUNK=/spelpaus|självtest|spelgräns|live ?odds|^\d{1,2}:\d{2}|cash ?out|dela spel|spela igen|återanvänd/i;
- const words=L.filter(x=>/[a-zåäö]{3}/i.test(x)&&!ST.test(x)&&!PY.test(x)&&!/^odds\b/i.test(x)&&!KW.junk.test(x)&&!JUNK.test(x));
+ const JUNK=/spelpaus|självtest|spelgräns|live ?odds|^\d{1,2}:\d{2}|cash ?out|dela spel|spela igen|återanvänd|l[äa]gg spel|^[x×]\s|börjar snart|streaming/i;
+ // Spelnamnet tas bara från kupongen: sluta vid Lägg spel, Möjlig utbetalning eller appens meny.
+ const end=L.findIndex((x,i)=>i>0&&/l\S{1,3}[gd]\S{0,2} ?spel|möjlig|utbetalning|mina spe|casino|^hem\b/i.test(x));
+ const LW=end>0?L.slice(0,end):L;
+ const words=LW.filter(x=>/[a-zåäö]{3}/i.test(x)&&!/c?ash ?out/i.test(x)&&!ST.test(x)&&!PY.test(x)&&!/^odds\b/i.test(x)&&!KW.junk.test(x)&&!JUNK.test(x));
  const clean=x=>x.replace(/\s+\d{1,4}[.,]\d{2}\s*$/,'').replace(/^[^A-Za-zÅÄÖåäö0-9]+/,'').trim();
- const TYPE=/^(singel|single|kombination|kombi|dubbel|trippel|system|bet ?builder|spelbyggare|accumulator|acca)\b/i;
+ const TYPE=/^(singlar|singel|single|kombination|kombi|dubbel|trippel|system|bet ?builder|spelbyggare|accumulator|acca)\b/i;
  const type=words.map(clean).find(x=>TYPE.test(x));
  const matches=words.map(clean).filter(x=>/\s[-–]\s|\svs\.?\s|\smot\s/i.test(x));
  const sel=words.map(clean).filter(x=>x&&x!==type&&!matches.includes(x)).slice(0,6);
- const label=((type&&!/singel|single/i.test(type)?type.match(TYPE)[0]+': ':'')+[...matches,...sel].join(' · ')).slice(0,160);
+ const label=((type&&!/singlar|singel|single/i.test(type)?type.match(TYPE)[0]+': ':'')+[...matches,...sel].join(' · ')).slice(0,160);
  const dm=text.match(/(20\d\d)-(\d\d)-(\d\d)/)||text.match(/(\d{1,2})[./](\d{1,2})[./](20\d\d)/);
  let d=null;if(dm){d=dm[1].length===4?dm[1]+'-'+dm[2]+'-'+dm[3]:dm[3]+'-'+String(dm[2]).padStart(2,'0')+'-'+String(dm[1]).padStart(2,'0')}
  return{stake,pay,odds,label,d,lines:L.filter(x=>!JUNK.test(x))}}
