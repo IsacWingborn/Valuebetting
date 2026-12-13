@@ -1,0 +1,36 @@
+name: Uppdatera matchdata
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+    - cron: "23 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Hämta data från football-data.co.uk
+        run: python scripts/fetch_data.py
+      - name: Spara ändringar
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add docs/data
+          if git diff --cached --quiet; then
+            echo "Ingen ny data."
+          else
+            git commit -m "Uppdatera matchdata $(date -u +%F)"
+            git push
+          fi

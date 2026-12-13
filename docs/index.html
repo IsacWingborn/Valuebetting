@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Valuebetting-analys</title>
+<meta name="claude:search" content="Ett analysverktyg för fotbollsmatcher och valuebetting. Välj liga och lag eller en kommande match och se snitt för mål, xG, hörnor, kort och skott, en Poisson-modell med sannolikheter för 1X2, över/under, båda gör mål, hörnor och kort, samt värde mot dina odds och Svenska Spels streck. Matchstatistik från football-data.co.uk laddas in som CSV. Ser ut som en tv-grafik på en gräsplan med gula kort-accenter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1410);--ink:light-dark(#0f1f18,#e6eee9);--mut:light-dark(#56675e,#9db0a6);--line:light-dark(#dbe4de,#233229);--soft:light-dark(#f1f5f2,#111d17);--pitch:light-dark(#0e5a36,#0a3f26);--pitch2:light-dark(#0f6139,#0b4529);--chalk:#f5f8f3;--card:#ffd400;--cardink:#1a1600;--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h2{font-size:clamp(28px,3.4vw,38px);margin-bottom:6px}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{color:var(--mut);margin:0 0 18px;max-width:70ch}
+select,input,button{font:inherit;font-size:16px}
+select,input{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px}
+button{min-height:44px;border-radius:8px;border:0;cursor:pointer;padding:8px 14px;font-weight:600}
+:focus-visible{outline:3px solid var(--card);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mut);font-size:14px}
+.note{font-size:14px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+#top{background:repeating-linear-gradient(90deg,var(--pitch) 0 9%,var(--pitch2) 9% 18%);color:var(--chalk);position:relative;overflow:hidden}
+#top::after{content:"";position:absolute;left:50%;top:-40px;bottom:-40px;border-left:2px solid rgb(255 255 255/.14);pointer-events:none}
+#top .wrap{position:relative;z-index:1}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0 22px}
+.ctl label{display:grid;gap:4px;font-size:14px;color:rgb(245 248 243/.8)}
+.ctl select{background:#fff;color:#0f1f18;border-color:transparent;width:100%}
+.title{font-size:clamp(34px,5vw,52px)}
+.sub{margin:6px 0 0;color:rgb(245 248 243/.82)}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:center;margin-bottom:22px}
+.tm{display:grid;gap:2px}.tm.r{text-align:right}
+.tm b{font-family:"Barlow Condensed",sans-serif;font-size:clamp(22px,3vw,32px);line-height:1.05}
+.tm .xg{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:clamp(44px,7vw,76px);line-height:1}
+.tm small{color:rgb(245 248 243/.78);font-size:14px}
+.strip{display:flex;height:46px;border-radius:8px;overflow:hidden;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px}
+.strip span{display:grid;place-items:center;white-space:nowrap;overflow:hidden}
+.s1{background:var(--chalk);color:#0f1f18}.sx{background:rgb(255 255 255/.28)}.s2{background:var(--card);color:var(--cardink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+.chips span{background:rgb(0 0 0/.22);border-radius:999px;padding:4px 12px;font-size:15px}
+.bars{display:grid;gap:7px;background:rgb(0 0 0/.18);border-radius:12px;padding:16px clamp(12px,2vw,22px)}
+.br{display:grid;grid-template-columns:4.2em minmax(0,1fr) 4.2em;gap:10px;align-items:center;font-variant-numeric:tabular-nums}
+.br .v{font-weight:600}.br .v:last-child{text-align:right}
+.br .mid{display:grid;gap:3px}
+.br .lb{text-align:center;font-size:14px;color:rgb(245 248 243/.85)}
+.br .dual{display:grid;grid-template-columns:1fr 1fr;gap:3px;height:8px}
+.br .dual i{display:block;height:8px;border-radius:4px}
+.br .L{justify-self:end;background:var(--chalk)}.br .R{background:var(--card)}
+.hd{display:flex;justify-content:space-between;font-size:14px;color:rgb(245 248 243/.8);margin-bottom:4px}
+@media(max-width:640px){.board{grid-template-columns:1fr 1fr}.board .mid{grid-column:1/-1;order:3}}
+</style>
+<header id="top" class="band">
+ <div class="wrap">
+  <h1 class="title" id="mt">Välj en match</h1>
+  <p class="sub" id="msub">Statistik från football-data.co.uk</p>
+  <div class="ctl">
+   <label>Liga<select id="lg"></select></label>
+   <label>Hemmalag<select id="th"></select></label>
+   <label>Bortalag<select id="ta"></select></label>
+   <label>Underlag<select id="nn"><option value="0">Hela säsongen</option><option value="10">Senaste 10</option><option value="6">Senaste 6</option></select></label>
+   <label>Målmodell<select id="bb"><option value="mix">Mål + xG (50/50)</option><option value="goals">Bara mål</option><option value="xg">Bara xG</option></select></label>
+  </div>
+  <div class="board" id="board"></div>
+  <div class="hd"><span id="hl">Hemma</span><span id="al">Borta</span></div>
+  <div class="bars" id="bars"></div>
+ </div>
+</header>
+
+<style>
+.fx{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.fx button{display:grid;gap:2px;text-align:left;background:var(--soft);color:var(--ink);border:1px solid var(--line);font-weight:400}
+.fx button.on{border-color:var(--pitch);box-shadow:inset 0 0 0 2px var(--pitch)}
+.fx b{font-weight:600}.fx small{color:var(--mut);font-size:14px}
+</style>
+<section class="band" id="kommande">
+ <div class="wrap">
+  <h2>Kommande matcher</h2>
+  <p class="lead" id="fxl">Klicka på en match för att analysera den. Oddsen är snittodds från football-data.co.uk.</p>
+  <div class="fx" id="fx"></div>
+ </div>
+</section>
+
+<style>
+#varde{background:var(--soft)}
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+.oin{width:6.5em;text-align:right;min-height:40px}
+.pos{background:var(--card);color:var(--cardink);font-weight:700;border-radius:6px;padding:2px 8px}
+.neg{color:var(--mut)}
+.box{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px}
+.box h3{font-size:24px;margin-bottom:8px}
+.sk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.sk label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.sk input{width:100%}
+.kv{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:0}
+.kv dt{color:var(--mut)}.kv dd{margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+</style>
+<section class="band" id="varde">
+ <div class="wrap">
+  <h2>Spelmarknader och värde</h2>
+  <p class="lead">Modellens chans för varje marknad, vad oddset borde vara och värdet mot oddset du skriver in. Gult betyder minst 5 % värde.</p>
+  <div class="two">
+   <div class="scroll"><table class="stack" id="mk"></table></div>
+   <div style="display:grid;gap:16px;align-content:start">
+    <div class="box">
+     <h3>Svenska folkets streck</h3>
+     <p class="note" style="margin:0">Skriv in strecken i procent, så jämförs de med modellen.</p>
+     <div class="sk"><label>1<input id="s1" inputmode="decimal"></label><label>X<input id="sX" inputmode="decimal"></label><label>2<input id="s2" inputmode="decimal"></label></div>
+     <dl class="kv" id="skv"></dl>
+    </div>
+    <div class="box">
+     <h3>Matchfakta</h3>
+     <dl class="kv" id="facts"></dl>
+    </div>
+    <button class="ghost" id="clr">Rensa odds och streck för matchen</button>
+   </div>
+  </div>
+ </div>
+</section>
+
+<style>
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px}
+.res{display:inline-block;width:1.7em;text-align:center;border-radius:4px;font-weight:700;font-size:14px}
+.rW{background:var(--pitch);color:var(--chalk)}.rD{background:var(--line)}.rL{background:var(--bad);color:#fff}
+</style>
+<section class="band" id="form">
+ <div class="wrap">
+  <h2>Senaste matcherna</h2>
+  <p class="lead">De sex senaste matcherna för varje lag, både hemma och borta.</p>
+  <div class="form" id="fm"></div>
+ </div>
+</section>
+
+<style>
+#tabell th{cursor:pointer;user-select:none}
+#tabell th[aria-sort]{color:var(--ink)}
+#tabell tr.hi td{background:light-dark(#fff8cc,#2a2600)}
+</style>
+<section class="band" id="tabell" style="background:var(--soft)">
+ <div class="wrap">
+  <h2 id="tt">Ligan i siffror</h2>
+  <p class="lead">Snitt per match för alla lag i ligan. Klicka på en rubrik för att sortera. Lagen i vald match är markerade.</p>
+  <div class="scroll"><table id="lt"></table></div>
+ </div>
+</section>
+
+<style>
+.drop{display:grid;place-items:center;gap:8px;text-align:center;border:2px dashed var(--line);border-radius:12px;padding:28px 16px;background:var(--soft);cursor:pointer}
+.drop.over{border-color:var(--pitch);background:light-dark(#e6f1ea,#0f2419)}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.links a{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--ink);text-decoration:none;font-weight:500}
+.links a:hover{border-color:var(--pitch)}
+#msg{font-weight:600;min-height:1.5em}
+</style>
+<section class="band" id="data">
+ <div class="wrap two">
+  <div>
+   <h2>Data</h2>
+   <p class="lead">Datan hämtas automatiskt från football-data.co.uk två gånger per dygn: 22 europeiska ligor med hörnor, kort, skott, xG och odds, plus resultat och odds för Allsvenskan, Eliteserien, Superligaen och Veikkausliiga. Vill du lägga in något extra kan du dra in egna filer här.</p>
+   <div class="links">
+    <a href="https://www.football-data.co.uk/mmz4281/2627/all-euro-data-2026-2027.xlsx"><b>Alla 22 ligor i en fil (Excel)</b></a>
+    <a href="https://www.football-data.co.uk/mmz4281/2627/E0.csv">Premier League</a>
+    <a href="https://www.football-data.co.uk/mmz4281/2627/E1.csv">Championship</a>
+    <a href="https://www.football-data.co.uk/mmz4281/2627/E2.csv">League One</a>
+    <a href="https://www.football-data.co.uk/mmz4281/2627/E3.csv">League Two</a>
+    <a href="https://www.football-data.co.uk/fixtures.csv">Kommande matcher med odds</a>
+    <a href="https://www.football-data.co.uk/new/SWE.csv">Allsvenskan (bara resultat och odds)</a>
+   </div>
+   <label class="drop" id="drop">
+    <input type="file" id="file" accept=".csv,.xlsx,.xls,text/csv" multiple>
+    <b>Dra in filerna här eller klicka för att välja</b>
+    <span class="note">Excel-filen med alla ligor och CSV-filer går bra, flera på en gång.</span>
+   </label>
+   <p id="msg" aria-live="polite"></p>
+  </div>
+  <div>
+   <h3 style="font-size:24px;margin-bottom:8px">Inlästa ligor</h3>
+   <p class="note" id="upd"></p>
+   <div class="scroll"><table id="st"></table></div>
+   <button class="ghost" id="wipe" style="margin-top:12px">Ta bort uppladdad data</button>
+  </div>
+ </div>
+</section>
+
+<style>
+footer{border-top:1px solid var(--line)}
+footer ul{margin:0;padding-left:1.2em;max-width:80ch}
+footer li{margin-bottom:6px}
+</style>
+<footer class="band">
+ <div class="wrap">
+  <h2>Så räknar sidan</h2>
+  <ul>
+   <li>Varje lag får en anfalls- och en försvarsstyrka. Hemmalaget räknas på sina hemmamatcher och bortalaget på sina bortamatcher, jämfört med ligans snitt.</li>
+   <li>För att få lag med få matcher ska inte sticka iväg vägs styrkan mot ligasnittet, som om laget hade spelat fyra extra helt genomsnittliga matcher.</li>
+   <li>Förväntade mål, hörnor och kort fördelas med Poisson. Det är en förenklad modell. Hörnor och kort varierar oftast mer än Poisson antar, så modellen kan underskatta chansen för väldigt höga och låga utfall.</li>
+   <li>Kort är gula plus röda. Om domaren för matchen är känd justeras korten efter domarens snitt i ligan.</li>
+   <li>Värde = modellens chans × odds − 1. Rättvist odds = 1 / modellens chans.</li>
+   <li>Spelarstatistik, som målskyttar, skott per spelare och kort per spelare, finns inte i den här datakällan. Det kräver ett betalt API.</li>
+  </ul>
+  <p class="note">Data: <a href="https://www.football-data.co.uk/" style="color:inherit">football-data.co.uk</a>, hämtad automatiskt två gånger per dygn. Modellen ger ingen garanti, och spel om pengar kan bli ett problem. Hjälp finns på <a href="https://www.stodlinjen.se/" style="color:inherit">stodlinjen.se</a>.</p>
+ </div>
+</footer>
+
+<script>
+{
+const FXH='Div,Date,Time,HomeTeam,AwayTeam,Referee,AvgH,AvgD,AvgA,Avg>2.5,Avg<2.5';
+const LN={E0:'Premier League',E1:'Championship',E2:'League One',E3:'League Two',EC:'National League',SC0:'Skotska Premiership',SC1:'Skotska Championship',SC2:'Skotska League One',SC3:'Skotska League Two',D1:'Bundesliga',D2:'2. Bundesliga',SP1:'La Liga',SP2:'La Liga 2',I1:'Serie A',I2:'Serie B',F1:'Ligue 1',F2:'Ligue 2',N1:'Eredivisie',B1:'Belgiska ligan',P1:'Primeira Liga',T1:'Süper Lig',G1:'Grekiska ligan'};
+const WD=['sön','mån','tis','ons','tor','fre','lör'],MO=['jan','feb','mar','apr','maj','jun','jul','aug','sep','okt','nov','dec'];
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ST={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+const num=v=>{if(v==null||v==='')return null;const x=parseFloat(String(v).replace(',','.'));return isNaN(x)?null:x};
+const pick=(r,...ks)=>{for(const k of ks){const v=num(r[k]);if(v!=null)return v}return null};
+const add=(a,b)=>a==null||b==null?null:a+b;
+const f1=(x,d=1)=>x==null||isNaN(x)?'–':x.toFixed(d).replace('.',',');
+const pc=x=>x==null||isNaN(x)?'–':Math.round(x*100)+' %';
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const TODAY=ymd(new Date());
+const pDate=s=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(s||'');if(!m)return '';let y=+m[3];if(y<100)y+=2000;return y+'-'+pad(+m[2])+'-'+pad(+m[1])};
+const nice=s=>{if(!s)return '';const[y,m,d]=s.split('-').map(Number);const dt=new Date(y,m-1,d);return WD[dt.getDay()]+' '+d+' '+MO[m-1]};
+
+function splitCSV(l){if(!l.includes('"'))return l.split(',');const o=[];let c='',q=false;for(const ch of l){if(ch==='"')q=!q;else if(ch===','&&!q){o.push(c);c=''}else c+=ch}o.push(c);return o}
+function parseCSV(t){const L=t.replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.replace(/,/g,'').trim());if(L.length<2)return[];const h=splitCSV(L[0]).map(s=>s.trim());return L.slice(1).map(l=>{const c=splitCSV(l),o={};h.forEach((k,i)=>o[k]=(c[i]??'').trim());return o})}
+function toM(r){return{d:pDate(r.Date),h:r.HomeTeam||r.Home,a:r.AwayTeam||r.Away,hg:pick(r,'FTHG','HG'),ag:pick(r,'FTAG','AG'),ref:r.Referee||'',hx:pick(r,'HxG'),ax:pick(r,'AxG'),hs:pick(r,'HS'),as:pick(r,'AS'),hst:pick(r,'HST'),ast:pick(r,'AST'),hf:pick(r,'HF'),af:pick(r,'AF'),hc:pick(r,'HC'),ac:pick(r,'AC'),hy:pick(r,'HY'),ay:pick(r,'AY'),hr:pick(r,'HR'),ar:pick(r,'AR'),oh:pick(r,'AvgCH','AvgH','B365CH','B365H','PSCH'),od:pick(r,'AvgCD','AvgD','B365CD','B365D','PSCD'),oa:pick(r,'AvgCA','AvgA','B365CA','B365A','PSCA'),oo:pick(r,'AvgC>2.5','Avg>2.5','B365C>2.5','B365>2.5'),ou:pick(r,'AvgC<2.5','Avg<2.5','B365C<2.5','B365<2.5')}}
+function toF(r){return{div:r.Div,d:pDate(r.Date),t:r.Time||'',h:r.HomeTeam,a:r.AwayTeam,ref:r.Referee||'',oh:pick(r,'AvgH','B365H','MaxH'),od:pick(r,'AvgD','B365D','MaxD'),oa:pick(r,'AvgA','B365A','MaxA'),oo:pick(r,'Avg>2.5','B365>2.5'),ou:pick(r,'Avg<2.5','B365<2.5')}}
+
+let DB={lg:{},fx:[]},META=null;
+const AUTO='Automatisk';
+async function boot(){
+ $('#mt').textContent='Laddar data …';
+ try{
+  META=await fetch('data/index.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+  let done=0;const L=META.leagues||[];
+  await Promise.all(L.map(async x=>{try{const j=await fetch('data/'+encodeURIComponent(x.code)+'.json').then(r=>r.json());
+   DB.lg[x.code]={name:x.name,src:AUTO,m:j.matches.map(r=>Object.fromEntries(j.cols.map((k,i)=>[k,r[i]])))}}catch(e){}
+   done++;$('#msub').textContent='Laddar ligor: '+done+' av '+L.length}));
+  DB.fx=await fetch('data/fixtures.json',{cache:'no-cache'}).then(r=>r.ok?r.json():[]).catch(()=>[]);
+ }catch(e){say('Kunde inte hämta den automatiska datan. Du kan dra in filer själv nedan.')}
+ const up=ST.get('vb.lg',{});for(const[k,v]of Object.entries(up)){const a=DB.lg[k];const last=x=>x?.m?.map(m=>m.d).sort().pop()||'';if(!a||last(v)>last(a))DB.lg[k]=v}
+ const uf=ST.get('vb.fx',null);if(uf&&!DB.fx.length)DB.fx=uf;
+ if(!ST.get('vb.sel',null)){const f=DB.fx.filter(f=>f.d>=TODAY&&DB.lg[f.div]).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1)[0];if(f){S.lg=f.div;S.h=f.h;S.a=f.a}}
+ render();
+}
+const save=()=>{const up={};for(const[k,v]of Object.entries(DB.lg))if(v.src!==AUTO)up[k]=v;const ok=ST.set('vb.lg',up)&&ST.set('vb.fx',DB.fx);if(!ok)say('Datan visas nu, men webbläsaren kunde inte spara den till nästa gång.')};
+
+let S=Object.assign({lg:'E0',h:'Arsenal',a:'Bournemouth',n:0,b:'mix'},ST.get('vb.sel',{}));
+let ODDS=ST.get('vb.odds',{});
+let SORT={k:'pts',dir:-1};
+const say=t=>{$('#msg').textContent=t};
+
+function ingest(rows){
+ if(!rows.length)throw new Error('filen är tom');
+ const ks=Object.keys(rows[0]);
+ if(ks.includes('FTHG')||ks.includes('HG')){
+  const out=[];
+  if(ks.includes('Div')&&ks.includes('HomeTeam')){
+   const g={};for(const r of rows)(g[r.Div]??=[]).push(r);
+   for(const[c,rs]of Object.entries(g)){const m=rs.map(toM).filter(x=>x.hg!=null&&x.d);DB.lg[c]={name:LN[c]||c,src:'Uppladdad '+nice(TODAY),m};out.push((LN[c]||c)+' ('+m.length+' matcher)')}
+  }else if(ks.includes('League')){
+   const se=rows.map(r=>r.Season||'').sort().pop();const rs=rows.filter(r=>(r.Season||'')===se);
+   const c='N:'+(rs[0].Country||'')+'-'+(rs[0].League||'');const m=rs.map(toM).filter(x=>x.hg!=null&&x.d);
+   DB.lg[c]={name:(rs[0].League||c)+(rs[0].Country?' ('+rs[0].Country+')':''),src:'Uppladdad '+nice(TODAY),m};out.push(DB.lg[c].name+' '+se+' ('+m.length+' matcher)');
+  }else throw new Error('okänt format');
+  return out.join(', ');
+ }
+ if(ks.includes('HomeTeam')&&ks.includes('Div')){
+  const f=rows.map(toF).filter(x=>x.d);const divs=new Set(f.map(x=>x.div));
+  DB.fx=DB.fx.filter(x=>!divs.has(x.div)).concat(f);return 'kommande matcher ('+f.length+' st)';
+ }
+ throw new Error('hittade varken resultat eller kommande matcher');
+}
+let XL=null;
+const loadXL=()=>XL||(XL=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>res(window.XLSX);s.onerror=()=>{XL=null;rej(new Error('kunde inte ladda Excel-läsaren'))};document.head.appendChild(s)}));
+const cell=v=>v instanceof Date?pad(v.getDate())+'/'+pad(v.getMonth()+1)+'/'+v.getFullYear():String(v??'');
+async function xlsxRows(f){const X=await loadXL();const wb=X.read(await f.arrayBuffer(),{type:'array',cellDates:true});
+ return wb.SheetNames.map(n=>X.utils.sheet_to_json(wb.Sheets[n],{raw:true,defval:''}).map(r=>{const o={};for(const k in r)o[k]=k==='Time'&&r[k] instanceof Date?pad(r[k].getHours())+':'+pad(r[k].getMinutes()):cell(r[k]);return o})).filter(r=>r.length)}
+async function files(list){
+ const msgs=[];
+ for(const f of list){try{
+  if(/\.xlsx?$/i.test(f.name)){say('Läser '+f.name+' …');const sh=await xlsxRows(f);msgs.push(...sh.map(r=>{try{return ingest(r)}catch(e){return e.message}}))}
+  else msgs.push(ingest(parseCSV(await f.text())))
+ }catch(e){msgs.push(f.name+': '+e.message)}}
+ save();say('Inläst: '+msgs.join('; ')+'.');
+ if(!DB.lg[S.lg]){S.lg=Object.keys(DB.lg)[0]}
+ render();
+}
+
+const teams=c=>[...new Set((DB.lg[c]?.m||[]).flatMap(m=>[m.h,m.a]))].sort((x,y)=>x.localeCompare(y,'sv'));
+const games=(c,t,v,n)=>{const g=(DB.lg[c]?.m||[]).filter(m=>v==='h'?m.h===t:v==='a'?m.a===t:(m.h===t||m.a===t)).sort((x,y)=>x.d<y.d?1:-1);return n?g.slice(0,n):g};
+const per=(m,t)=>{const H=m.h===t;return{d:m.d,H,opp:H?m.a:m.h,gf:H?m.hg:m.ag,ga:H?m.ag:m.hg,xf:H?m.hx:m.ax,xa:H?m.ax:m.hx,sf:H?m.hs:m.as,stf:H?m.hst:m.ast,sta:H?m.ast:m.hst,cf:H?m.hc:m.ac,ca:H?m.ac:m.hc,kf:H?add(m.hy,m.hr):add(m.ay,m.ar),ka:H?add(m.ay,m.ar):add(m.hy,m.hr),ref:m.ref}};
+function agg(list,t){
+ const P=list.map(m=>per(m,t));
+ const mean=f=>{const v=P.map(f).filter(x=>x!=null&&!isNaN(x));return v.length?v.reduce((s,x)=>s+x,0)/v.length:null};
+ const share=f=>{const v=P.map(f).filter(x=>x!==null);return v.length?v.filter(Boolean).length/v.length:null};
+ return{n:P.length,gf:mean(p=>p.gf),ga:mean(p=>p.ga),xf:mean(p=>p.xf),xa:mean(p=>p.xa),sf:mean(p=>p.sf),stf:mean(p=>p.stf),cf:mean(p=>p.cf),ca:mean(p=>p.ca),ct:mean(p=>add(p.cf,p.ca)),kf:mean(p=>p.kf),kt:mean(p=>add(p.kf,p.ka)),
+  pts:mean(p=>p.gf>p.ga?3:p.gf===p.ga?1:0),o25:share(p=>p.gf+p.ga>2.5),btts:share(p=>p.gf>0&&p.ga>0),cs:share(p=>p.ga===0),
+  c95:share(p=>p.cf==null||p.ca==null?null:p.cf+p.ca>9.5),k35:share(p=>p.kf==null||p.ka==null?null:p.kf+p.ka>3.5)};
+}
+
+const bl=(g,x,b)=>b==='goals'||x==null?g:b==='xg'?x:(g+x)/2;
+const meanOf=(arr,f)=>{const v=arr.map(f).filter(x=>x!=null&&!isNaN(x));return v.length?v.reduce((s,x)=>s+x,0)/v.length:null};
+const str=(vals,mu,k=4)=>{const v=vals.filter(x=>x!=null&&!isNaN(x));if(!mu)return 1;return((v.reduce((s,x)=>s+x,0)+k*mu)/(v.length+k))/mu};
+function model(c,H,A,n,b,ref){
+ const M=DB.lg[c].m;
+ const mu={hg:meanOf(M,m=>bl(m.hg,m.hx,b)),ag:meanOf(M,m=>bl(m.ag,m.ax,b)),hc:meanOf(M,m=>m.hc),ac:meanOf(M,m=>m.ac),hk:meanOf(M,m=>add(m.hy,m.hr)),ak:meanOf(M,m=>add(m.ay,m.ar))};
+ const hm=games(c,H,'h',n),am=games(c,A,'a',n);
+ const lh=mu.hg*str(hm.map(m=>bl(m.hg,m.hx,b)),mu.hg)*str(am.map(m=>bl(m.hg,m.hx,b)),mu.hg);
+ const la=mu.ag*str(am.map(m=>bl(m.ag,m.ax,b)),mu.ag)*str(hm.map(m=>bl(m.ag,m.ax,b)),mu.ag);
+ const ch=mu.hc==null?null:mu.hc*str(hm.map(m=>m.hc),mu.hc)*str(am.map(m=>m.hc),mu.hc);
+ const ca=mu.ac==null?null:mu.ac*str(am.map(m=>m.ac),mu.ac)*str(hm.map(m=>m.ac),mu.ac);
+ let kh=mu.hk==null?null:mu.hk*str(hm.map(m=>add(m.hy,m.hr)),mu.hk)*str(am.map(m=>add(m.hy,m.hr)),mu.hk);
+ let ka=mu.ak==null?null:mu.ak*str(am.map(m=>add(m.ay,m.ar)),mu.ak)*str(hm.map(m=>add(m.ay,m.ar)),mu.ak);
+ const rm=ref?M.filter(m=>m.ref===ref):[];let rf=1,ravg=null;
+ if(rm.length&&kh!=null){const tot=rm.map(m=>add(add(m.hy,m.hr),add(m.ay,m.ar)));ravg=meanOf(tot,x=>x);rf=str(tot,mu.hk+mu.ak,5);kh*=rf;ka*=rf}
+ return{lh,la,ch,ca,kh,ka,rf,ravg,rn:rm.length,nh:hm.length,na:am.length,mu};
+}
+const pmf=(l,max)=>{const p=[Math.exp(-l)];for(let k=1;k<=max;k++)p.push(p[k-1]*l/k);return p};
+const over=(l,line)=>{if(l==null)return null;const p=pmf(l,60);let s=0;for(let k=0;k<=Math.floor(line);k++)s+=p[k];return 1-s};
+function probs(R){
+ const a=pmf(R.lh,12),b=pmf(R.la,12);let p1=0,px=0,p2=0,o15=0,o25=0,o35=0,bt=0;
+ for(let i=0;i<=12;i++)for(let j=0;j<=12;j++){const p=a[i]*b[j];if(i>j)p1+=p;else if(i===j)px+=p;else p2+=p;const t=i+j;if(t>1.5)o15+=p;if(t>2.5)o25+=p;if(t>3.5)o35+=p;if(i&&j)bt+=p}
+ const ct=R.ch==null||R.ca==null?null:R.ch+R.ca,kt=R.kh==null||R.ka==null?null:R.kh+R.ka;
+ return{p1,px,p2,o15,o25,o35,bt,ct,kt,c:l=>over(ct,l),k:l=>over(kt,l)};
+}
+const MK=[['1','1 · hemmaseger',p=>p.p1,'oh'],['X','X · oavgjort',p=>p.px,'od'],['2','2 · bortaseger',p=>p.p2,'oa'],['O15','Över 1,5 mål',p=>p.o15],['O25','Över 2,5 mål',p=>p.o25,'oo'],['U25','Under 2,5 mål',p=>1-p.o25,'ou'],['O35','Över 3,5 mål',p=>p.o35],['BT','Båda lagen gör mål',p=>p.bt],['NBT','Båda gör inte mål',p=>1-p.bt],['C85','Över 8,5 hörnor',p=>p.c(8.5)],['C95','Över 9,5 hörnor',p=>p.c(9.5)],['C105','Över 10,5 hörnor',p=>p.c(10.5)],['C115','Över 11,5 hörnor',p=>p.c(11.5)],['K35','Över 3,5 kort',p=>p.k(3.5)],['K45','Över 4,5 kort',p=>p.k(4.5)],['K55','Över 5,5 kort',p=>p.k(5.5)]];
+
+const key=()=>S.lg+'|'+S.h+'|'+S.a;
+const curFx=()=>DB.fx.filter(f=>f.div===S.lg&&f.h===S.h&&f.a===S.a).sort((x,y)=>x.d<y.d?1:-1)[0];
+let P=null,R=null;
+
+function renderCtl(){
+ $('#lg').innerHTML=Object.entries(DB.lg).map(([c,v])=>'<option value="'+esc(c)+'"'+(c===S.lg?' selected':'')+'>'+esc(v.name)+'</option>').join('');
+ const T=teams(S.lg);if(!T.includes(S.h))S.h=T[0]||'';if(!T.includes(S.a)||S.a===S.h)S.a=T.find(t=>t!==S.h)||'';
+ const opts=sel=>T.map(t=>'<option'+(t===sel?' selected':'')+' value="'+esc(t)+'">'+esc(t)+'</option>').join('');
+ $('#th').innerHTML=opts(S.h);$('#ta').innerHTML=opts(S.a);$('#nn').value=String(S.n);$('#bb').value=S.b;
+}
+function renderTop(){
+ const fx=curFx();R=model(S.lg,S.h,S.a,+S.n,S.b,fx?.ref);P=probs(R);
+ $('#mt').textContent=S.h+' mot '+S.a;
+ $('#msub').textContent=DB.lg[S.lg].name+(fx?' · '+nice(fx.d)+' '+fx.t+(fx.ref?' · domare '+fx.ref:''):'')+' · '+R.nh+' hemmamatcher mot '+R.na+' bortamatcher';
+ const w=x=>Math.max(x*100,0).toFixed(1)+'%';
+ $('#board').innerHTML='<div class="tm"><b>'+esc(S.h)+'</b><span class="xg">'+f1(R.lh,2)+'</span><small>förväntade mål</small></div>'+
+  '<div class="mid"><div class="strip"><span class="s1" style="width:'+w(P.p1)+'">1 '+pc(P.p1)+'</span><span class="sx" style="width:'+w(P.px)+'">X '+pc(P.px)+'</span><span class="s2" style="width:'+w(P.p2)+'">2 '+pc(P.p2)+'</span></div>'+
+  '<div class="chips"><span>Över 2,5 mål '+pc(P.o25)+'</span><span>Båda gör mål '+pc(P.bt)+'</span><span>Hörnor '+f1(P.ct)+'</span><span>Kort '+f1(P.kt)+'</span></div></div>'+
+  '<div class="tm r"><b>'+esc(S.a)+'</b><span class="xg">'+f1(R.la,2)+'</span><small>förväntade mål</small></div>';
+ const n=+S.n,h=agg(games(S.lg,S.h,'h',n),S.h),a=agg(games(S.lg,S.a,'a',n),S.a);
+ $('#hl').textContent=S.h+' hemma ('+h.n+')';$('#al').textContent=S.a+' borta ('+a.n+')';
+ const rows=[['Gjorda mål','gf',2],['Insläppta mål','ga',2],['xG för','xf',2],['xG emot','xa',2],['Skott på mål','stf',1],['Hörnor för','cf',1],['Hörnor emot','ca',1],['Hörnor totalt i matchen','ct',1],['Egna kort','kf',1],['Kort totalt i matchen','kt',1],['Över 2,5 mål','o25','%'],['Båda gör mål','btts','%'],['Över 9,5 hörnor','c95','%'],['Över 3,5 kort','k35','%'],['Hållna nollor','cs','%']];
+ $('#bars').innerHTML=rows.map(([l,k,d])=>{const x=h[k],y=a[k];if(x==null&&y==null)return'';const m=Math.max(x||0,y||0)||1;const F=v=>d==='%'?pc(v):f1(v,d);
+  return'<div class="br"><span class="v">'+F(x)+'</span><div class="mid"><span class="lb">'+l+'</span><div class="dual"><i class="L" style="width:'+((x||0)/m*100)+'%"></i><i class="R" style="width:'+((y||0)/m*100)+'%"></i></div></div><span class="v">'+F(y)+'</span></div>'}).join('');
+}
+function renderFx(){
+ const up=DB.fx.filter(f=>f.d>=TODAY).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1).slice(0,60);
+ $('#fxl').textContent=up.length?'Klicka på en match för att analysera den. Oddsen är snittodds från football-data.co.uk.':'Inga kommande matcher inlästa. Ladda ner filen med kommande matcher längre ner och dra in den.';
+ $('#fx').innerHTML=up.map((f,i)=>{const ok=DB.lg[f.div];const on=f.div===S.lg&&f.h===S.h&&f.a===S.a;
+  return'<button data-i="'+i+'" class="'+(on?'on':'')+'"><small>'+esc((LN[f.div]||f.div)+' · '+nice(f.d)+' '+f.t)+'</small><b>'+esc(f.h+' – '+f.a)+'</b><small>'+(f.oh?esc(f1(f.oh,2)+' / '+f1(f.od,2)+' / '+f1(f.oa,2)):'')+(ok?'':' · ladda in ligan för analys')+'</small></button>'}).join('');
+ $('#fx').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=up[+b.dataset.i];if(!DB.lg[f.div]){say('Ladda in '+(LN[f.div]||f.div)+' först för att analysera matchen.');location.hash='data';return}
+  S.lg=f.div;S.h=f.h;S.a=f.a;const T=teams(f.div);if(!T.includes(f.h)||!T.includes(f.a))say('Obs: '+(T.includes(f.h)?f.a:f.h)+' saknar matcher i inläst data.');persist();render();document.getElementById('top').scrollIntoView({behavior:'smooth'})};
+}
+function oddsFor(){return ODDS[key()]||{}}
+function renderMk(){
+ const o=oddsFor(),fx=curFx();
+ const rows=MK.map(([id,l,f,fk])=>{const p=f(P);if(p==null)return'';const def=o[id]??(fk&&fx?fx[fk]:null);
+  return'<tr><td>'+l+'</td><td>'+pc(p)+'</td><td>'+(p>0.005?f1(1/p,2):'–')+'</td><td><input class="oin" id="o-'+id+'" data-id="'+id+'" inputmode="decimal" value="'+(def!=null?esc(String(def).replace('.',',')):'')+'" aria-label="Odds för '+l+'"></td><td id="v-'+id+'"></td></tr>'}).join('');
+ $('#mk').innerHTML='<thead><tr><th>Marknad</th><th>Modell</th><th>Rättvist odds</th><th>Ditt odds</th><th>Värde</th></tr></thead><tbody>'+rows+'</tbody>';
+ MK.forEach(([id])=>val(id));
+ $('#mk').oninput=e=>{const i=e.target.closest('input');if(!i)return;const k=key();(ODDS[k]??={})[i.dataset.id]=i.value.trim()===''?'':num(i.value);ST.set('vb.odds',ODDS);val(i.dataset.id)};
+ const s=o.s||{};$('#s1').value=s['1']??'';$('#sX').value=s.X??'';$('#s2').value=s['2']??'';renderSk();
+ const fxr=fx?.ref||'';
+ $('#facts').innerHTML=[['Förväntade hörnor',f1(P.ct)+' ('+f1(R.ch)+' – '+f1(R.ca)+')'],['Förväntade kort',f1(P.kt)+' ('+f1(R.kh)+' – '+f1(R.ka)+')'],['Domare',fxr||'okänd'],['Domarens kortsnitt',R.ravg==null?'–':f1(R.ravg)+' ('+R.rn+' matcher)'],['Ligans snitt mål',f1(R.mu.hg+R.mu.ag,2)],['Ligans snitt hörnor',f1(R.mu.hc==null?null:R.mu.hc+R.mu.ac)],['Ligans snitt kort',f1(R.mu.hk==null?null:R.mu.hk+R.mu.ak)]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('');
+}
+function val(id){const c=document.getElementById('v-'+id);if(!c)return;const m=MK.find(x=>x[0]===id);const p=m[2](P);const o=num(document.getElementById('o-'+id).value);
+ if(!o||o<=1){c.textContent='–';c.className='';return}const v=p*o-1;c.innerHTML='<span class="'+(v>=0.05?'pos':v<0?'neg':'')+'">'+(v>0?'+':'')+Math.round(v*100)+' %</span>'}
+function renderSk(){const s=(oddsFor().s)||{};const m={'1':P.p1,X:P.px,'2':P.p2};
+ $('#skv').innerHTML=['1','X','2'].map(k=>{const st=num(s[k]);if(st==null)return'<dt>'+k+'</dt><dd>modell '+pc(m[k])+'</dd>';const d=m[k]*100-st;return'<dt>'+k+': modell '+pc(m[k])+' mot streck '+Math.round(st)+' %</dt><dd class="'+(d>=5?'pos':'')+'">'+(d>0?'+':'')+Math.round(d)+'</dd>'}).join('')+'<dt class="note" style="grid-column:1/-1">Plus betyder att tecknet är understreckat enligt modellen, alltså bra för utdelningen.</dt>'}
+function renderForm(){
+ const card=t=>{const g=games(S.lg,t,'all',6);
+  return'<div><h3 style="font-size:26px;margin-bottom:8px">'+esc(t)+'</h3><div class="scroll"><table class="stack"><thead><tr><th>Datum</th><th>Motstånd</th><th>Res</th><th>Hörnor</th><th>Kort</th></tr></thead><tbody>'+
+  g.map(m=>{const p=per(m,t);const r=p.gf>p.ga?'W':p.gf===p.ga?'D':'L';const rl={W:'V',D:'O',L:'F'}[r];
+   return'<tr><td>'+esc(nice(m.d))+'</td><td>'+esc((p.H?'H ':'B ')+p.opp)+'</td><td><span class="res r'+r+'">'+rl+'</span> '+p.gf+'–'+p.ga+'</td><td>'+(p.cf==null?'–':p.cf+'–'+p.ca)+'</td><td>'+(p.kf==null?'–':p.kf+'–'+p.ka)+'</td></tr>'}).join('')+'</tbody></table></div></div>'};
+ $('#fm').innerHTML=card(S.h)+card(S.a);
+}
+const COLS=[['team','Lag'],['n','M'],['pts','P/m'],['gf','Mål'],['ga','Insl'],['xf','xG'],['xa','xGA'],['cf','Hörn för'],['ca','Hörn emot'],['kf','Kort'],['o25','Ö2,5'],['btts','BLGM'],['c95','Ö9,5 hörn']];
+function renderTab(){
+ $('#tt').textContent=DB.lg[S.lg].name+' i siffror';
+ const R2=teams(S.lg).map(t=>Object.assign({team:t},agg(games(S.lg,t,'all',+S.n),t)));
+ R2.sort((x,y)=>{const a=x[SORT.k],b=y[SORT.k];if(SORT.k==='team')return a.localeCompare(b,'sv')*SORT.dir;return((a??-1)-(b??-1))*SORT.dir});
+ const F=(k,v)=>k==='team'?esc(v):k==='n'?v:['o25','btts','c95'].includes(k)?pc(v):k==='pts'?f1(v,2):f1(v,k==='gf'||k==='ga'||k==='xf'||k==='xa'?2:1);
+ $('#lt').innerHTML='<thead><tr>'+COLS.map(([k,l])=>'<th data-k="'+k+'"'+(SORT.k===k?' aria-sort="'+(SORT.dir>0?'ascending':'descending')+'"':'')+'>'+l+(SORT.k===k?(SORT.dir>0?' ▲':' ▼'):'')+'</th>').join('')+'</tr></thead><tbody>'+
+  R2.map(r=>'<tr'+(r.team===S.h||r.team===S.a?' class="hi"':'')+'>'+COLS.map(([k])=>'<td>'+F(k,r[k])+'</td>').join('')+'</tr>').join('')+'</tbody>';
+}
+function renderData(){
+ $('#upd').textContent=META?'Senast hämtat '+new Date(META.updated).toLocaleString('sv-SE',{dateStyle:'medium',timeStyle:'short'})+'.':'';
+ $('#st').innerHTML='<thead><tr><th>Liga</th><th>Matcher</th><th>Senaste</th><th>Källa</th></tr></thead><tbody>'+Object.entries(DB.lg).map(([c,v])=>'<tr><td>'+esc(v.name)+'</td><td>'+v.m.length+'</td><td>'+esc(nice(v.m.map(m=>m.d).sort().pop()))+'</td><td>'+esc(v.src)+'</td></tr>').join('')+'<tr><td>Kommande matcher</td><td>'+DB.fx.length+'</td><td>'+esc(nice(DB.fx.map(f=>f.d).sort().pop()))+'</td><td></td></tr></tbody>';
+}
+function persist(){ST.set('vb.sel',S)}
+function render(){
+ if(!Object.keys(DB.lg).length){$('#mt').textContent='Ingen data än';$('#msub').textContent='Datan hämtas automatiskt varje natt. Du kan också dra in filer längre ner.';renderData();return}
+ if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderForm();renderTab();renderData()}
+
+$('#lg').onchange=e=>{S.lg=e.target.value;S.h='';S.a='';persist();render()};
+$('#th').onchange=e=>{S.h=e.target.value;persist();render()};
+$('#ta').onchange=e=>{S.a=e.target.value;persist();render()};
+$('#nn').onchange=e=>{S.n=+e.target.value;persist();render()};
+$('#bb').onchange=e=>{S.b=e.target.value;persist();render()};
+document.querySelector('.sk').oninput=e=>{const i=e.target;if(i.tagName!=='INPUT')return;const k=key();const o=(ODDS[k]??={});(o.s??={})[i.id.slice(1)]=i.value.trim();ST.set('vb.odds',ODDS);renderSk()};
+$('#clr').onclick=()=>{delete ODDS[key()];ST.set('vb.odds',ODDS);renderMk()};
+$('#lt').onclick=e=>{const th=e.target.closest('th');if(!th)return;const k=th.dataset.k;SORT=SORT.k===k?{k,dir:-SORT.dir}:{k,dir:k==='team'?1:-1};renderTab()};
+$('#file').onchange=e=>{if(e.target.files.length)files([...e.target.files]);e.target.value=''};
+const dz=$('#drop');
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>{const f=[...(e.dataTransfer?.files||[])];if(f.length)files(f)});
+$('#wipe').onclick=()=>{try{localStorage.removeItem('vb.lg');localStorage.removeItem('vb.fx')}catch(e){}location.reload()};
+boot();
+}
+</script>
+</body>
+</html>
