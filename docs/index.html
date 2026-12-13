@@ -67,8 +67,21 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 </style>
 <nav class="tabs" id="tabs" aria-label="Delar av sidan">
  <span class="brand"><i></i>IW <b>BET</b></span>
- <a href="#oversikt">Översikt</a><a href="#matcher">Matcher</a><a href="#analys">Matchanalys</a><a href="#stryktipset">Stryktipset</a><a href="#spel">Mina spel</a><a href="#topp">Topplista</a><a href="#data">Data</a>
+ <a href="#oversikt">Översikt</a><a href="#vardelista">Värde</a><a href="#matcher">Matcher</a><a href="#analys">Matchanalys</a><a href="#stryktipset">Stryktipset</a><a href="#spel">Mina spel</a><a href="#topp">Topplista</a><a href="#data">Data</a>
 </nav>
+<section class="band" id="vardelista" data-view="vardelista">
+ <div class="wrap">
+  <h1 class="title" style="margin-bottom:6px">Dagens värde</h1>
+  <p class="lead">Spel där ett svenskt spelbolag ger bättre odds än vad chansen är värd. Oddsen hämtas varje natt och en timme före avspark. Tryck på ett spel för att logga det.</p>
+  <div class="skc" style="gap:8px;flex-wrap:wrap;margin-bottom:14px">
+   <div class="flt" id="vl-day"><button data-v="0" aria-pressed="true">I dag</button><button data-v="1" aria-pressed="false">I morgon</button><button data-v="9" aria-pressed="false">Alla</button></div>
+   <div class="flt" id="vl-type"><button data-v="all" aria-pressed="true">Alla</button><button data-v="corn" aria-pressed="false">Hörnor</button><button data-v="price" aria-pressed="false">Oddsjakt</button></div>
+   <label class="note">Minst <select id="vl-min"><option value="0.03">3 %</option><option value="0.05" selected>5 %</option><option value="0.1">10 %</option></select> värde</label>
+  </div>
+  <div id="vl"></div>
+  <p class="note" id="vl-note"></p>
+ </div>
+</section>
 <section class="band" id="oversikt" data-view="oversikt" style="background:var(--soft)">
  <div class="wrap">
   <h1 class="title" style="margin-bottom:6px">Översikt</h1>
@@ -682,6 +695,51 @@ function cardMarket(){const ho=hlOdds(),mod=(R.kh??0)+(R.ka??0);if(!ho||!mod)ret
  if(!L.length)return{f:1,mu:null};let best=null,be=1e9;
  for(let m=1;m<=9;m+=0.02){const e=L.reduce((s,[l,p])=>s+(over(m,l,R.kd||1)-p)**2,0);if(e<be){be=e;best=m}}
  return{f:clamp(best/mod,0.7,1.4),mu:best}}
+/* ---------- Dagens värdelista ----------
+   Hörnor: hörnmodellen (lagstyrka på tre säsonger, negativ binomial) mot bästa odds hos svenska bolag.
+   Den slog spelbolagen i ett första test på 152 toppligamatcher, men det är inte säkerställt.
+   Oddsjakt: bästa svenska odds mot marknadens rättvisa odds (snittet av alla bolag utan marginal). */
+let UPC=null,VL={day:'0',type:'all'};
+const MKID={'C8.5':'C85','C9.5':'C95','C10.5':'C105','C11.5':'C115','G2.5':'O25'};
+const MKNAME={'1X2':{Home:'1 · hemmaseger',Draw:'X · oavgjort',Away:'2 · bortaseger'},BTTS:{Yes:'Båda lagen gör mål',No:'Båda gör inte mål'}};
+function mkLabel(k,v){if(MKNAME[k])return MKNAME[k][v]||v;const l=k.slice(1).replace('.',',');const sd=v==='Over'?'Över ':'Under ';
+ return sd+l+(k[0]==='C'?' hörnor':k[0]==='K'?' kort':' mål')}
+async function renderVL(){
+ const box=$('#vl');if(!box)return;
+ if(!UPC){box.innerHTML='<p class="note">Laddar odds …</p>';UPC=await fetch('data/players/upcoming.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}))}
+ const now=Date.now(),min=+$('#vl-min').value,today=ymd(new Date()),tom=ymd(new Date(Date.now()+864e5));
+ const out=[];
+ for(const[mid,e]of Object.entries(UPC)){
+  const k=e.kick?Date.parse(e.kick):NaN;if(k&&k<now)continue;
+  if(VL.day==='0'&&e.d!==today)continue;if(VL.day==='1'&&e.d!==tom)continue;
+  const T=DB.lg[e.code]?teams(e.code):[],H=matchTeam(e.h,T),A=matchTeam(e.a,T);
+  let Pm=null,Rm=null;if(H&&A&&H!==A){Rm=model(e.code,H,A,0,'mix',null);Pm=probs(Rm)}
+  for(const[mk,vals]of Object.entries(e.o)){
+   const keys=Object.keys(vals);if(keys.length<2)continue;
+   const fair=devig(keys.map(x=>vals[x][0]));
+   keys.forEach((v,i)=>{const[avg,mx,se,n]=vals[v];if(!se)return;
+    // Oddsjakt: svenskt bolag över marknadens rättvisa pris
+    if(VL.type!=='corn'&&n>=5&&se<=6){const ed=fair[i]*se-1;if(ed>=min)out.push({e,mid,H,A,mk,v,p:fair[i],odds:se,ed,src:'Oddsjakt',n})}
+    // Hörnor: modellen mot bästa svenska odds
+    if(VL.type!=='price'&&mk[0]==='C'&&/\.5$/.test(mk)&&Pm&&Pm.ct!=null&&n>=3){const line=+mk.slice(1),po=Pm.c(line);const p=v==='Over'?po:1-po;const ed=p*se-1;
+     if(ed>=min&&se<=4)out.push({e,mid,H,A,mk,v,p,odds:se,ed,src:'Hörnmodellen',n,mkt:fair[i]})}
+   })}
+ }
+ out.sort((a,b)=>b.ed-a.ed);
+ VLS=out;
+ box.innerHTML=out.length?'<div class="scroll"><table class="stack"><thead><tr><th>Match</th><th>Spel</th><th>Odds (svenskt)</th><th>Rättvist</th><th>Värde</th><th>Källa</th><th></th></tr></thead><tbody>'+out.slice(0,60).map((x,i)=>{
+  const t=x.e.kick?new Date(x.e.kick).toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit'}):'';
+  return'<tr><td><b>'+esc(x.e.h+' – '+x.e.a)+'</b><small class="note" style="display:block">'+esc(nice(x.e.d)+' '+t+' · '+(DB.lg[x.e.code]?.name||x.e.code))+'</small></td><td>'+esc(mkLabel(x.mk,x.v))+'</td><td><b>'+f1(x.odds,2)+'</b></td><td>'+f1(1/x.p,2)+(x.mkt?' <small class="note">(marknad '+f1(1/x.mkt,2)+')</small>':'')+'</td><td class="won">+'+f1(x.ed*100,1)+' %</td><td>'+x.src+'</td><td><button class="ghost sm" data-vl="'+i+'">+ Spel</button></td></tr>'}).join('')+'</tbody></table></div>'
+  :'<p class="note">Inga spel med minst '+Math.round(min*100)+' % värde just nu. Nya odds kommer varje natt och en timme före avspark.</p>';
+ $('#vl-note').textContent='Rättvist odds för hörnor kommer från hörnmodellen. Den slog spelbolagen i ett första test på 152 toppligamatcher, men det är inte säkerställt än. Oddsjakt jämför bästa svenska odds (Unibet, Betsson, LeoVegas, bet365, Bwin, 888sport, Interwetten) med snittet av alla bolag utan marginal. Kolla alltid oddset hos bolaget innan du spelar, det kan ha ändrats.';
+}
+let VLS=[];
+function vlBind(){
+ const f=(id,key)=>$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;VL[key]=b.dataset.v;document.querySelectorAll(id+' button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderVL()};
+ f('#vl-day','day');f('#vl-type','type');$('#vl-min').onchange=renderVL;
+ $('#vl').onclick=e=>{const b=e.target.closest('button[data-vl]');if(!b)return;const x=VLS[+b.dataset.vl];const id=MKID[x.mk]&&(x.v==='Over'||x.mk==='G2.5')?(x.mk==='G2.5'&&x.v==='Under'?'U25':MKID[x.mk]):x.mk==='1X2'?{Home:'1',Draw:'X',Away:'2'}[x.v]:x.mk==='BTTS'?(x.v==='Yes'?'BT':'NBT'):null;
+  openBet({mk:id&&x.H?id:'CUST',div:x.e.code,h:x.H||'',a:x.A||'',d:x.e.d,odds:x.odds,p:x.p,label:x.e.h+' – '+x.e.a+': '+mkLabel(x.mk,x.v)})};
+}
 /* ---------- Spelarprops ----------
    Byggs på varje spelares matcher i Highlightly-datan (raw-filerna):
    per 90 minuter, krympt mot snittet för positionen (som om spelaren hade 450 extra
@@ -1039,12 +1097,12 @@ function renderLb(){
 function lbBind(){addEventListener('hashchange',show);show();$('#lb-k').onchange=e=>{LB.k=e.target.value;renderLb()};$('#lb-p').onchange=e=>{LB.p=e.target.value;renderLb()}}
 
 /* ---------- Översikt och flikar ---------- */
-const VIEWS=['oversikt','matcher','analys','stryktipset','spel','topp','data'],OLD={top:'analys',kommande:'matcher',varde:'analys',spelare:'analys',form:'analys',tabell:'analys'};
+const VIEWS=['oversikt','vardelista','matcher','analys','stryktipset','spel','topp','data'],OLD={top:'analys',kommande:'matcher',varde:'analys',spelare:'analys',form:'analys',tabell:'analys'};
 function go(v){if(location.hash!=='#'+v)location.hash=v;else show()}
 function show(){let v=(location.hash||'').slice(1);v=OLD[v]||v;if(!VIEWS.includes(v))v='oversikt';
  document.querySelectorAll('[data-view]').forEach(e=>{e.hidden=e.dataset.view!==v});
  document.querySelectorAll('#tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+v){a.setAttribute('aria-current','page');a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current')});
- window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest()}
+ window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest();if(v==='vardelista')renderVL()}
 function ovVal(){
  const L=DB.fx.filter(f=>!started(f)&&DB.lg[f.div]).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1).slice(0,8);
  $('#ov-val').innerHTML=L.length?L.map((f,i)=>{const m=mktProb(f);return'<li><button data-i="'+i+'"><b>'+esc(f.h+' – '+f.a)+'</b><span class="tag">'+(m['1']!=null?pc(m['1'])+' · '+pc(m.X)+' · '+pc(m['2']):'')+'</span><small>'+esc(nice(f.d)+' '+se(f.t)+' · '+(DB.lg[f.div]?.name||f.div))+'</small></button></li>'}).join('')
@@ -1070,7 +1128,7 @@ function ovRest(){
 function persist(){ST.set('vb.sel',S)}
 function render(){
  if(!Object.keys(DB.lg).length){$('#mt').textContent='Ingen data än';$('#msub').textContent='Datan hämtas automatiskt varje natt. Du kan också dra in filer längre ner.';renderData();return}
- if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderPl();renderForm();renderTab();renderData();renderStk();ovVal();ovRest()}
+ if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderPl();renderForm();renderTab();renderData();renderStk();ovVal();ovRest();if(!$('#vardelista').hidden)renderVL()}
 
 $('#lg').onchange=e=>{S.lg=e.target.value;S.h='';S.a='';persist();render()};
 $('#th').onchange=e=>{S.h=e.target.value;persist();render()};
@@ -1086,7 +1144,7 @@ const dz=$('#drop');
 ['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
 dz.addEventListener('drop',e=>{const f=[...(e.dataTransfer?.files||[])];if(f.length)files(f)});
 $('#wipe').onclick=()=>{try{localStorage.removeItem('vb.lg');localStorage.removeItem('vb.fx')}catch(e){}location.reload()};
-stkBind();betBind();lbBind();
+stkBind();betBind();lbBind();vlBind();
 boot().then(fbInit);
 }
 </script>

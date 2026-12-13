@@ -267,6 +267,21 @@ def parse_odds(j):
     return out
 
 
+def write_upcoming(state, today):
+    """Samlar odds för dagens och kommande matcher i alla ligor i en liten fil för värdelistan."""
+    out = {}
+    for f in os.listdir(OUT):
+        if not (f.startswith("odds-") and f.endswith(".json")):
+            continue
+        code = f[5:-5]
+        seen = state.get("leagues", {}).get(code, {}).get("seen", {})
+        for mid, e in load(f, {}).items():
+            if e.get("d", "") >= today.isoformat():
+                s = seen.get(mid, [])
+                out[mid] = dict(e, code=code, kick=s[4] if len(s) > 4 else "")
+    save("upcoming.json", out)
+
+
 def seen_entry(m, now):
     return [str(m.get("date", ""))[:10], finished(m, now), g(m, "homeTeam", "name", default=""),
             g(m, "awayTeam", "name", default=""), str(m.get("date", ""))]
@@ -345,6 +360,7 @@ def lineups():
         for c, o in OD.items():
             save(f"odds-{c}.json", o)
         save("state.json", state)
+        write_upcoming(state, today)
         for line in log:
             print(line)
         print(f"Anrop i dag: {calls}")
@@ -545,6 +561,7 @@ def main():
         state["calls"] = calls
         state["budget"] = {"day": today.isoformat(), "used": calls}
         save("state.json", state)
+        write_upcoming(state, today)
         save("index.json", {"updated": state["updated"], "season": season,
                             "leagues": {c: {"done": len(L["done"]), "left": left.get(c, 0),
                                             "odds": len(L.get("odds_done", [])), "odds_left": oleft.get(c, 0),
