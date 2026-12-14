@@ -374,7 +374,7 @@ def build_cups(state, today):
                              ah["sh"] if ah else None, aa["sh"] if aa else None, ah["sot"] if ah else None, aa["sot"] if aa else None,
                              ah["fo"] if ah else None, aa["fo"] if aa else None, corn(h), corn(a),
                              ah["yc"] if ah else None, aa["yc"] if aa else None, 0 if ah else None, 0 if aa else None,
-                             avg("1X2", "Home"), avg("1X2", "Draw"), avg("1X2", "Away"), avg("G2.5", "Over"), avg("G2.5", "Under")])
+                             avg("1X2", "Home"), avg("1X2", "Draw"), avg("1X2", "Away"), avg("G2.5", "Over"), avg("G2.5", "Under"), None, None])
             elif e[0] >= today.isoformat() and e[0] <= (today + dt.timedelta(days=14)).isoformat():
                 try:
                     k = dt.datetime.fromisoformat(e[4].replace("Z", "+00:00")).astimezone(uk)

@@ -30,7 +30,7 @@ EXTRA = {"SWE": "Allsvenskan", "NOR": "Eliteserien", "DNK": "Superligaen", "FIN"
 
 # Ordningen på fälten i varje match i JSON-filerna. Sidan använder samma lista.
 COLS = ["d", "h", "a", "hg", "ag", "ref", "hx", "ax", "hs", "as", "hst", "ast", "hf", "af",
-        "hc", "ac", "hy", "ay", "hr", "ar", "oh", "od", "oa", "oo", "ou"]
+        "hc", "ac", "hy", "ay", "hr", "ar", "oh", "od", "oa", "oo", "ou", "hth", "hta"]
 
 
 def get(url):
@@ -93,6 +93,7 @@ def to_match(r):
         pick(r, "AvgCA", "AvgA", "B365CA", "B365A", "PSCA"),
         pick(r, "AvgC>2.5", "Avg>2.5", "B365C>2.5", "B365>2.5"),
         pick(r, "AvgC<2.5", "Avg<2.5", "B365C<2.5", "B365<2.5"),
+        pick(r, "HTHG"), pick(r, "HTAG"),
     ]
 
 
