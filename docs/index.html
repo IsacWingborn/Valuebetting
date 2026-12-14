@@ -104,6 +104,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
    <div class="flt" id="hunt-day"><button data-v="1" aria-pressed="true">I dag och i morgon</button><button data-v="3" aria-pressed="false">3 dagar</button></div>
    <div class="flt" id="hunt-scope"><button data-v="top" aria-pressed="true">Toppligor och Europa</button><button data-v="all" aria-pressed="false">Alla ligor</button></div>
    <div class="flt" id="hunt-only"><button data-v="" aria-pressed="true">Alla kombinationer</button><button data-v="ts" aria-pressed="false">Med lagens skott</button></div>
+   <label>Önskat odds<input id="hunt-t" inputmode="decimal" placeholder="t.ex. 5" style="width:90px"></label>
    <button class="pri" id="hunt-go">Leta bet builders</button>
   </div>
   <p class="note" id="hunt-i">Tryck på knappen. Det tar några sekunder per match. Bäst efter att startelvorna släppts, ungefär en timme före avspark.</p>
@@ -1022,6 +1023,7 @@ function boBind(){
  $('#bo-f').onchange=e=>{const f=e.target.files?.[0];if(f)boRead(f);e.target.value=''}}
 async function huntBB(){
  if(HUNT.busy)return;const box=$('#hunt'),info=$('#hunt-i');HUNT.busy=true;
+ {const t=num($('#hunt-t')?.value);HUNT.target=t&&t>=1.5&&t<=50?t:null}
  try{
  const lim=ymd(new Date(Date.now()+(+HUNT.day)*864e5));
  const codes=HUNT.scope==='top'?['E0','SP1','I1','D1','F1','CL','EL','ECL']:Object.keys(DB.lg);
@@ -1056,14 +1058,16 @@ async function huntBB(){
     const cand=[];const idx=legs.map((_,i)=>i).filter(ok);
     const eval_=ids=>{let c=0;const ts=ids.map(i=>T[i]);for(let n=0;n<N;n++){let k=1;for(const t of ts)if(!t[n]){k=0;break}c+=k}return c/N};
     for(let a=0;a<idx.length;a++)for(let b=a+1;b<idx.length;b++){const i=idx[a],j=idx[b];if(clash(legs[i],legs[j]))continue;
-     const pj=eval_([i,j]);if(pj<0.05)continue;const ind=mg[i]*mg[j];if(pj/Math.min(mg[i],mg[j])>0.9)continue;cand.push({ids:[i,j],p:pj,ind});
-     for(let c=b+1;c<idx.length;c++){const k=idx[c];if(clash(legs[i],legs[k])||clash(legs[j],legs[k]))continue;const pk=eval_([i,j,k]);if(pk<1/15)continue;
+     const pj=eval_([i,j]);if(pj<(HUNT.target?Math.min(0.05,0.8/HUNT.target):0.05))continue;const ind=mg[i]*mg[j];if(pj/Math.min(mg[i],mg[j])>0.9)continue;cand.push({ids:[i,j],p:pj,ind});
+     for(let c=b+1;c<idx.length;c++){const k=idx[c];if(clash(legs[i],legs[k])||clash(legs[j],legs[k]))continue;const pk=eval_([i,j,k]);if(pk<(HUNT.target?Math.min(1/15,0.8/HUNT.target):1/15))continue;
       const ind3=ind*mg[k];if(pk/Math.min(pj,mg[k])>0.9||pk/Math.min(mg[i],mg[k])>0.9&&eval_([i,k])/Math.min(mg[i],mg[k])>0.9||eval_([j,k])/Math.min(mg[j],mg[k])>0.9)continue;cand.push({ids:[i,j,k],p:pk,ind:ind3})}}
-    const best=cand.filter(c=>c.p<=0.5&&c.p/c.ind>=1.12).sort((x,y)=>y.p/y.ind-x.p/x.ind).slice(0,3);
+    // Med önskat odds: kombinationer vars rättvisa odds ligger inom ±15 % av målet, de fem med störst lyft.
+    const tg=HUNT.target,best=tg?cand.filter(c=>Math.abs(1/c.p/tg-1)<=0.15&&c.p/c.ind>=1.03).sort((x,y)=>y.p/y.ind-x.p/x.ind).slice(0,5)
+     :cand.filter(c=>c.p<=0.5&&c.p/c.ind>=1.12).sort((x,y)=>y.p/y.ind-x.p/x.ind).slice(0,3);
     // Kombinationer med lagens skott har mindre lyft (runt 10–15 %) men är dem spelbolag oftast räknar som
     // oberoende. De två bästa per match tas alltid med, så att de syns under "Med lagens skott".
     const isTS=c=>c.ids.some(i=>/^T[ST]\|/.test(legs[i].m));
-    best.push(...cand.filter(c=>isTS(c)&&!best.includes(c)&&c.p<=0.6&&c.p/c.ind>=1.05).sort((x,y)=>y.p/y.ind-x.p/x.ind).slice(0,2));
+    if(!tg)best.push(...cand.filter(c=>isTS(c)&&!best.includes(c)&&c.p<=0.6&&c.p/c.ind>=1.05).sort((x,y)=>y.p/y.ind-x.p/x.ind).slice(0,2));
     best.forEach(c=>out.push({f,legs:c.ids.map(i=>legs[i]),p:c.p,ind:c.ind,lift:c.p/c.ind,lu:!!lu}));
    }finally{S.lg=save.lg;S.h=save.h;S.a=save.a;R=save.R;P=save.P;MKP=save.MKP;KMKT=save.KMKT;HL=save.HL}
   }
