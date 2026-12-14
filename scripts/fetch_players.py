@@ -312,6 +312,7 @@ def seen_entry(m, now):
 # Händelser med minut (mål, kort, byten), väder och domare för toppligorna och Champions League.
 # Hämtas med /matches/{id}, som ger allt i ett anrop.
 EV_LEAGUES = ["E0", "SP1", "I1", "D1", "F1", "CL"]
+EV_MAX = 300
 
 
 def parse_match(j):
@@ -683,10 +684,10 @@ def main():
         known = {t for c, L in state["leagues"].items() if c not in CUPS for e in L["seen"].values() for t in e[2:4]}
         cstats = {c: load(f"stats-{c}.json", {}) for c in state["leagues"] if c in CUPS}
         evs = {c: load(f"events-{c}.json", {}) for c in EV_LEAGUES if c in state["leagues"]}
-        for code, E in evs.items():
-            for mid, e in state["leagues"][code]["seen"].items():
-                if e[1] and mid not in E:
-                    tasks.append((2 if e[0] >= recent else 4, e[0], "ev", code, mid))
+        # Högst EV_MAX per natt (nyast först), så att historiken byggs upp utan att tränga undan övriga ligor.
+        evt = sorted(((2 if e[0] >= recent else 4, e[0], "ev", code, mid) for code, E in evs.items()
+                      for mid, e in state["leagues"][code]["seen"].items() if e[1] and mid not in E), key=lambda t: t[1], reverse=True)
+        tasks += evt[:EV_MAX]
         for code, L in state["leagues"].items():
             if code not in LEAGUES:
                 continue
