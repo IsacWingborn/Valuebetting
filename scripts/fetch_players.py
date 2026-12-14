@@ -309,6 +309,35 @@ def seen_entry(m, now):
             g(m, "awayTeam", "name", default=""), str(m.get("date", "")), str(g(m, "state", "score", "current", default="") or "")]
 
 
+# Händelser med minut (mål, kort, byten), väder och domare för toppligorna och Champions League.
+# Hämtas med /matches/{id}, som ger allt i ett anrop.
+EV_LEAGUES = ["E0", "SP1", "I1", "D1", "F1", "CL"]
+
+
+def parse_match(j):
+    m = j[0] if isinstance(j, list) and j else j
+    if not isinstance(m, dict):
+        return None
+    home = g(m, "homeTeam", "name", default="")
+    ev = []
+    for x in m.get("events") or []:
+        t = str(x.get("time") or "")
+        base, _, extra = t.partition("+")
+        try:
+            mi, ad = int(base), int(extra or 0)
+        except ValueError:
+            continue
+        side = "h" if g(x, "team", "name", default="") == home else "a"
+        ev.append([mi, ad, x.get("type"), side, x.get("playerId"), x.get("player"), x.get("assistingPlayerId"), x.get("substituted")])
+    fc = m.get("forecast") or {}
+    try:
+        temp = round(float(str(fc.get("temperature") or "").replace("°C", "")), 1)
+    except ValueError:
+        temp = None
+    return {"d": str(m.get("date", ""))[:10], "h": home, "a": g(m, "awayTeam", "name", default=""),
+            "e": ev, "w": [fc.get("status"), temp], "ref": g(m, "referee", "name", default=None)}
+
+
 def parse_stats(j):
     """Lagstatistik per match (hörnor m.m.) som {lagnamn: {visningsnamn: värde}}."""
     out = {}
@@ -653,6 +682,11 @@ def main():
         tasks = []
         known = {t for c, L in state["leagues"].items() if c not in CUPS for e in L["seen"].values() for t in e[2:4]}
         cstats = {c: load(f"stats-{c}.json", {}) for c in state["leagues"] if c in CUPS}
+        evs = {c: load(f"events-{c}.json", {}) for c in EV_LEAGUES if c in state["leagues"]}
+        for code, E in evs.items():
+            for mid, e in state["leagues"][code]["seen"].items():
+                if e[1] and mid not in E:
+                    tasks.append((2 if e[0] >= recent else 4, e[0], "ev", code, mid))
         for code, L in state["leagues"].items():
             if code not in LEAGUES:
                 continue
@@ -688,6 +722,11 @@ def main():
                 if kind == "stats":
                     cstats[code][mid] = parse_stats(api(f"/statistics/{mid}"))
                     continue
+                if kind == "ev":
+                    ev = parse_match(api(f"/matches/{mid}"))
+                    if ev:
+                        evs[code][mid] = ev
+                    continue
                 if kind == "prev":
                     Q = state["prev"][code]
                     e = Q["seen"].get(mid, [])
@@ -712,7 +751,10 @@ def main():
                 fails = L.setdefault("fail", {})
                 fails[kind + mid] = fails.get(kind + mid, 0) + 1
                 if fails[kind + mid] >= 3:
-                    (L["done"] if kind == "box" else L["odds_done"]).append(mid)
+                    if kind == "ev":
+                        evs[code][mid] = {"fail": True}
+                    else:
+                        (L["done"] if kind == "box" else L["odds_done"]).append(mid)
                 if len(log) < 60:
                     log.append(f"{code} {kind} {mid}: {ex}")
     except OutOfBudget:
@@ -728,6 +770,8 @@ def main():
             save(f"raw-{code}-prev.json", rows)
         for code, st in (locals().get("cstats") or {}).items():
             save(f"stats-{code}.json", st)
+        for code, E in (locals().get("evs") or {}).items():
+            save(f"events-{code}.json", E)
         left = {c: sum(1 for m, e in L["seen"].items() if e[1] and m not in set(L["done"]))
                 for c, L in state.get("leagues", {}).items()}
         oleft = {c: sum(1 for m, e in L["seen"].items() if e[1] and m not in set(L.get("odds_done", [])))
