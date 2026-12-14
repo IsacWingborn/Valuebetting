@@ -87,6 +87,18 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 <section class="band" id="builders" data-view="builders">
  <div class="wrap">
   <h1 class="title" style="margin-bottom:6px">Bet builders</h1>
+  <h2>Kolla kampanjodds</h2>
+  <p class="lead">Spelbolagen sätter ofta superodds och kampanjodds över vad spelet är värt, för att locka kunder. Ta en skärmdump på kampanjen, eller välj match och spel själv, så räknar sidan ut det rättvisa oddset. Enkla spel jämförs med marknadens odds från många bolag, kombinationer simuleras.</p>
+  <div class="skc" style="gap:8px;flex-wrap:wrap">
+   <label>Skärmdump på kampanjen<input type="file" id="bo-f" accept="image/*"></label>
+   <label style="flex:1 1 280px">Match<select id="bo-m"></select></label>
+   <label>Kampanjodds<input id="bo-o" inputmode="decimal" style="width:100px"></label>
+  </div>
+  <div class="skc" style="gap:8px;flex-wrap:wrap"><select id="bo-s" style="flex:1;min-width:220px"><option value="">Lägg till ett ben …</option></select><button class="ghost" id="bo-c">Rensa benen</button></div>
+  <ol id="bo-l" style="padding-left:1.3em"></ol>
+  <p class="note" id="bo-i" aria-live="polite"></p>
+  <div id="bo-r"></div>
+  <h2 style="margin-top:28px">Leta bet builders</h2>
   <p class="lead">Sidan simulerar kommande matcher tusentals gånger och letar kombinationer där benen hänger ihop, till exempel att en anfallare gör mål och laget vinner. Sådana kombinationer är mer sannolika än vad oberoende odds säger. Spelbolagen räknar också med kopplingen, och våra jämförelser med Unibet visar att de vanliga kombinationerna (laget vinner, anfallaren gör mål, över 2,5) har stor marginal. Om bolaget missar är det i ovanligare kombinationer. Jämför med bolagets bet builder-odds: spela bara om det är minst det rättvisa oddset, helst 5–10 % högre.</p>
   <div class="skc" style="gap:8px;flex-wrap:wrap;margin-bottom:14px">
    <div class="flt" id="hunt-day"><button data-v="1" aria-pressed="true">I dag och i morgon</button><button data-v="3" aria-pressed="false">3 dagar</button></div>
@@ -890,6 +902,85 @@ function bbRun(N=20000){
 let HUNT={day:'1',scope:'top',res:null,busy:false};
 const HUNT_TEAM=['1','2','1X','X2','O25','U25','BT','NBT','C95','U95C','K35','K45','U45K'];
 const PLAYERISH=new Set(['goal','sot1','sot2','sh2']);
+/* ---------- Kampanjodds ----------
+   Gör matchen "aktuell" på samma sätt som jakten (modell, marknadsodds, kortmarknad, spelare) och
+   återställer sedan sidans valda match. Enkla matchspel får marknadens rättvisa chans (utan marginal),
+   kombinationer och spelarspel simuleras som i bet buildern. */
+let BO={f:null,legs:[],ctx:null,busy:false};
+async function boPrep(f){
+ const cup=DB.lg[f.div]?.cup,X=cup?await cupRaw(f.div,f.h,f.a):await loadRaw(f.div);await loadOdds(f.div);await loadLU();
+ const save={lg:S.lg,h:S.h,a:S.a,R,P,MKP,KMKT,HL};
+ try{S.lg=f.div;S.h=f.h;S.a=f.a;R=model(f.div,f.h,f.a,+S.n||0,S.b||'mix',f.ref);P=probs(R);MKP=mktProb(f);HL=hlOdds();
+  if(HL)for(const[id,[mk,v,all]]of Object.entries(HMAP)){const m=HL.o[mk];if(!m||!all.every(x=>m[x]))continue;MKP[id]=devig(all.map(x=>m[x][0]))[all.indexOf(v)]}
+  KMKT=cardMarket();const GL=goalLams(),Rm=withLams(R,GL);
+  const C=X&&X.length?plCompute(f.div,X,f.h,f.a,findLU(f.h,f.a,f.d),GL):null;
+  return{lg:f.div,h:f.h,a:f.a,R,P,MKP:Object.assign({},MKP),KMKT,HL,Rm,BBL:C?C.BBL:[]}}
+ finally{S.lg=save.lg;S.h=save.h;S.a=save.a;R=save.R;P=save.P;MKP=save.MKP;KMKT=save.KMKT;HL=save.HL}}
+function boWith(ctx,fn){const save={lg:S.lg,h:S.h,a:S.a,R,P,MKP,KMKT,HL};
+ try{S.lg=ctx.lg;S.h=ctx.h;S.a=ctx.a;R=ctx.R;P=ctx.P;MKP=ctx.MKP;KMKT=ctx.KMKT;HL=ctx.HL;return fn()}
+ finally{S.lg=save.lg;S.h=save.h;S.a=save.a;R=save.R;P=save.P;MKP=save.MKP;KMKT=save.KMKT;HL=save.HL}}
+const boFx=()=>DB.fx.filter(f=>DB.lg[f.div]&&!started(f)).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1).slice(0,300);
+async function boSetMatch(f){
+ BO.f=f;BO.ctx=null;BO.legs=[];$('#bo-i').textContent=f?'Laddar matchen …':'';
+ if(f){try{BO.ctx=await boPrep(f)}catch(e){$('#bo-i').textContent='Kunde inte räkna på matchen: '+e.message}}
+ if(f&&BO.ctx)$('#bo-i').textContent='';boRender()}
+// Läser ben ur texten från skärmdumpen. Heuristiskt, så användaren kontrollerar och rättar listan.
+function boLegs(text){
+ const t=text.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(),lines=t.split(/\n+/),f=BO.f,legs=[],has=id=>legs.some(l=>l.m===id&&!l.p);
+ const add=(m,p)=>{if(p){if(!legs.some(l=>l.p===p.key&&l.m===m))legs.push({p:p.key,m,label:p.name+' '+BBP.find(x=>x[0]===m)[1]})}else if(!has(m)){const b=BBT.find(x=>x[0]===m);if(b)legs.push({m,label:b[1]})}};
+ const tk=n=>toks(n).filter(x=>x.length>=4),inLine=(l,n)=>tk(n).some(x=>l.includes(x));
+ for(const l of lines){
+  if(/vinn|seger|att vinna/.test(l)){if(inLine(l,f.h)&&!inLine(l,f.a))add('1');else if(inLine(l,f.a)&&!inLine(l,f.h))add('2')}
+  if(/oavgjort|kryss/.test(l))add('X');
+  if(/bada lagen/.test(l))add(/inte|nej/.test(l)?'NBT':'BT');
+  const ou=l.match(/(over|under)\s*(\d+)[.,]5/);
+  if(ou){const n=+ou[2];if(/horn/.test(l))add(ou[1]==='over'?'C'+n+'5':'U95C');else if(/kort/.test(l))add(ou[1]==='over'?'K'+n+'5':'U45K');else add(ou[1]==='over'?'O'+n+'5':'U'+n+'5')}
+  for(const p of BO.ctx?.BBL||[]){const last=toks(p.name).filter(x=>x.length>=3).pop();if(!last||!l.includes(last))continue;
+   if(/skott pa mal/.test(l))add(/(2\+|minst 2|2 eller fler|over 1[.,]5)/.test(l)?'sot2':'sot1',p);
+   else if(/skott/.test(l))add('sh2',p);
+   else if(/kort|varn/.test(l))add('card',p);
+   else if(/mal/.test(l))add('goal',p)}}
+ return legs.filter(l=>l.p||BBT.some(x=>x[0]===l.m))}
+function boRender(){
+ const sel=$('#bo-m');if(!sel)return;const F=boFx();
+ sel.innerHTML='<option value="">Välj match …</option>'+F.map((f,i)=>'<option value="'+i+'"'+(BO.f&&f.div===BO.f.div&&f.h===BO.f.h&&f.a===BO.f.a?' selected':'')+'>'+esc(nice(f.d)+' '+se(f.t)+' · '+f.h+' – '+f.a)+'</option>').join('');
+ sel.onchange=()=>boSetMatch(F[+sel.value]||null);
+ const c=BO.ctx,pl=(c?.BBL||[]).slice().sort((a,b)=>(a.side+a.name).localeCompare(b.side+b.name,'sv'));
+ $('#bo-s').innerHTML='<option value="">'+(c?'Lägg till ett ben …':'Välj match först')+'</option>'+(c?'<optgroup label="Matchen">'+BBT.map(([id,l])=>'<option value="t:'+id+'">'+esc(l)+'</option>').join('')+'</optgroup>'+
+  ['h','a'].map(sd=>'<optgroup label="'+esc(sd==='h'?c.h:c.a)+'">'+pl.filter(p=>p.side===sd).map(p=>BBP.map(([m,l])=>'<option value="p:'+esc(p.key)+':'+m+'">'+esc(p.name+' '+l)+'</option>').join('')).join('')+'</optgroup>').join(''):'');
+ $('#bo-s').onchange=e=>{const v=e.target.value;if(!v)return;const[t,...r]=v.split(':');
+  if(t==='t'){const l=BBT.find(x=>x[0]===r[0]);BO.legs.push({m:r[0],label:l[1]})}else{const m=r.pop(),key=r.join(':'),p=c.BBL.find(x=>x.key===key);BO.legs.push({p:key,m,label:p.name+' '+BBP.find(x=>x[0]===m)[1]})}boRender()};
+ $('#bo-l').innerHTML=BO.legs.map((l,i)=>'<li>'+esc(l.label)+' <button class="ghost sm" data-bol="'+i+'" aria-label="Ta bort">×</button></li>').join('');
+ $('#bo-l').onclick=e=>{const b=e.target.closest('button[data-bol]');if(b){BO.legs.splice(+b.dataset.bol,1);boRender()}};
+ boCalc()}
+function boCalc(){
+ const out=$('#bo-r'),c=BO.ctx,o=num($('#bo-o').value);
+ if(!c||!BO.legs.length){out.innerHTML='';return}
+ let p,src;const single=BO.legs.length===1&&!BO.legs[0].p?BO.legs[0].m:null;
+ if(single&&c.MKP[single]!=null){p=c.MKP[single];src='marknadens odds från många bolag, utan marginal'}
+ else{const N=40000,T=boWith(c,()=>simTable(N,BO.legs,c.BBL,c.Rm));let all=0;for(let i=0;i<N;i++){let ok=1;for(const t of T)if(!t[i]){ok=0;break}all+=ok}p=all/N;
+  src=BO.legs.length>1?'simulering av matchen, där benen påverkar varandra':'simulering av matchen'}
+ if(!(p>0)){out.innerHTML='<p class="note">Kombinationen gick nästan aldrig in i simuleringen.</p>';return}
+ const ev=o?p*o-1:null;
+ out.innerHTML='<div class="sum"><div><span>Chans</span><b>'+pc(p)+'</b></div><div><span>Rättvist odds</span><b>'+f1(1/p,2)+'</b></div><div><span>Kampanjodds</span><b>'+(o?f1(o,2):'–')+'</b></div><div><span>Värde</span><b class="'+(ev==null?'':ev>=0.05?'won':ev<0?'lost':'')+'">'+(ev==null?'–':(ev>0?'+':'')+f1(ev*100,1)+' %')+'</b></div></div>'+
+  '<p class="note">Rättvist odds från '+src+'. '+(ev==null?'Skriv in kampanjoddset.':ev>=0.05?'<b>Kampanjen är värd att spela.</b> Kampanjer har ofta en maxinsats, så kolla villkoren.':ev>=0?'Ungefär rättvist, ingen tydlig fördel.':'Kampanjen är sämre än den ser ut. Spelbolaget tar fortfarande marginal.')+'</p>'+
+  (o?'<button class="ghost" id="bo-bet">+ Logga spel</button>':'');
+ if($('#bo-bet'))$('#bo-bet').onclick=()=>openBet({mk:'CUST',div:c.lg,h:c.h,a:c.a,d:BO.f?.d||TODAY,odds:o,p,label:'Kampanj '+c.h+' – '+c.a+': '+BO.legs.map(l=>l.label).join(' + ')})}
+async function boRead(file){
+ const info=$('#bo-i');info.textContent='Läser skärmdumpen … (första gången laddas läsaren, några sekunder)';
+ try{const cv=await prepImage(file);const w=await ocrWorker(m=>{if(m.status==='recognizing text')info.textContent='Läser skärmdumpen … '+Math.round((m.progress||0)*100)+' %'});
+  const{data}=await w.recognize(cv);const text=data.text||'',low=toks(text).join(' ');
+  // matchen: den kommande match vars båda lagnamn finns i texten (minst ett om inget annat finns)
+  let best=null,bs=0;for(const f of boFx()){const hit=n=>toks(n).filter(x=>x.length>=4).some(x=>low.includes(x));const sc=(hit(f.h)?1:0)+(hit(f.a)?1:0);if(sc>bs){bs=sc;best=f}}
+  const nums=[...text.matchAll(/(?<![\d.,])(\d{1,3})[.,](\d{2})(?![\d])/g)].map(m=>+(m[1]+'.'+m[2])).filter(x=>x>1.01&&x<500);
+  if(nums.length)$('#bo-o').value=String(Math.max(...nums)).replace('.',',');
+  if(best){await boSetMatch(best);BO.legs=boLegs(text);boRender()}
+  info.textContent=(best?'Hittade '+best.h+' – '+best.a+(bs<2?' (osäker matchning)':'')+'. ':'Hittade ingen match, välj den i listan. ')+(nums.length?'Kampanjoddset '+f1(Math.max(...nums),2)+'. ':'Hittade inget odds. ')+(best?(BO.legs.length?'Kontrollera benen nedan.':'Hittade inga ben, lägg till dem i listan.'):'')}
+ catch(e){info.textContent='Kunde inte läsa bilden: '+e.message}}
+function boBind(){
+ if(!$('#bo-m'))return;boRender();
+ $('#bo-o').oninput=boCalc;$('#bo-c').onclick=()=>{BO.legs=[];boRender()};
+ $('#bo-f').onchange=e=>{const f=e.target.files?.[0];if(f)boRead(f);e.target.value=''}}
 async function huntBB(){
  if(HUNT.busy)return;const box=$('#hunt'),info=$('#hunt-i');HUNT.busy=true;
  try{
@@ -1711,7 +1802,7 @@ function go(v){if(location.hash!=='#'+v)location.hash=v;else show()}
 function show(){let v=(location.hash||'').slice(1);v=OLD[v]||v;if(!VIEWS.includes(v))v='oversikt';
  document.querySelectorAll('[data-view]').forEach(e=>{e.hidden=e.dataset.view!==v});
  document.querySelectorAll('#tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+v){a.setAttribute('aria-current','page');a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current')});
- window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest();if(v==='vardelista'){renderVL();renderShadow()}if(v==='lag')renderTeam();if(v==='profil')renderProfile();if(v==='topp')feedLoad();if(v==='builders')bbLogLoad()}
+ window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest();if(v==='vardelista'){renderVL();renderShadow()}if(v==='lag')renderTeam();if(v==='profil')renderProfile();if(v==='topp')feedLoad();if(v==='builders'){bbLogLoad();if(!BO.f)boRender()}}
 function ovVal(){
  const L=DB.fx.filter(f=>!started(f)&&DB.lg[f.div]).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1).slice(0,8);
  $('#ov-val').innerHTML=L.length?L.map((f,i)=>{const m=mktProb(f);return'<li><button data-i="'+i+'"><b>'+esc(f.h+' – '+f.a)+'</b><span class="tag">'+(m['1']!=null?pc(m['1'])+' · '+pc(m.X)+' · '+pc(m['2']):'')+'</span><small>'+esc(nice(f.d)+' '+se(f.t)+' · '+(DB.lg[f.div]?.name||f.div))+'</small></button></li>'}).join('')
@@ -1753,7 +1844,7 @@ const dz=$('#drop');
 ['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
 dz.addEventListener('drop',e=>{const f=[...(e.dataTransfer?.files||[])];if(f.length)files(f)});
 $('#wipe').onclick=()=>{try{localStorage.removeItem('vb.lg');localStorage.removeItem('vb.fx')}catch(e){}location.reload()};
-stkBind();betBind();lbBind();vlBind();lagBind();feedBind();huntBind();
+stkBind();betBind();lbBind();vlBind();lagBind();feedBind();huntBind();boBind();
 // Loggan laddar om sidan. En ny adress per tryck gör att hemskärmsappen hämtar senaste versionen
 // i stället för en sparad kopia. Vyn (#flik) behålls.
 $('#brand').onclick=e=>{e.preventDefault();$('#brand').classList.add('spin');location.replace(location.pathname+'?v='+Date.now()+location.hash)};
