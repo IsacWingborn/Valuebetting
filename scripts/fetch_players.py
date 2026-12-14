@@ -752,9 +752,36 @@ def main():
         print(f"Anrop i dag: {calls}. Kvar box score: {sum(left.values())}, odds: {sum(oleft.values())}")
 
 
+def probe2():
+    """Visar vad /events och /matches/{id} innehåller (minuter, matchtryck, halvlekar). Sparar inget."""
+    global limit
+    limit = 12
+    import collections
+    state = load("state.json", {})
+    mids = [m for _, m in sorted(((e[0], m) for m, e in state["leagues"]["E0"]["seen"].items() if e[1]), reverse=True)[:2]]
+    for mid in mids:
+        for path in (f"/events/{mid}", f"/matches/{mid}", f"/statistics/{mid}"):
+            try:
+                j = api(path)
+            except Exception as e:
+                print("PROBE2", path, "fel", e)
+                continue
+            js = json.dumps(j, ensure_ascii=False)
+            print("PROBE2", path, "längd", len(js), "typ", type(j).__name__)
+            if isinstance(j, list) and j and isinstance(j[0], dict):
+                print("PROBE2 nycklar", list(j[0].keys())[:40])
+                if "type" in j[0]:
+                    print("PROBE2 typer", dict(collections.Counter(str(x.get("type")) for x in j)))
+            elif isinstance(j, dict):
+                print("PROBE2 nycklar", list(j.keys())[:40])
+            print("PROBE2 exempel", js[:1500])
+
+
 if __name__ == "__main__":
     try:
-        if len(sys.argv) > 1 and sys.argv[1] == "probe":
+        if len(sys.argv) > 1 and sys.argv[1] == "probe2":
+            probe2()
+        elif len(sys.argv) > 1 and sys.argv[1] == "probe":
             probe()
         elif len(sys.argv) > 1 and sys.argv[1] == "lineups":
             if KEY:
