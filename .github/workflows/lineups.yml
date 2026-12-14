@@ -24,11 +24,13 @@ jobs:
         env:
           HIGHLIGHTLY_KEY: ${{ secrets.HIGHLIGHTLY_KEY }}
         run: python scripts/fetch_players.py lineups
+      - name: Skuggspel (lägg nya med morgonens odds, spara stängningsodds)
+        run: python scripts/shadow.py
       - name: Spara ändringar
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/players
+          git add docs/data/players docs/data/shadow.json docs/data/*.json
           if git diff --cached --quiet; then
             echo "Inga nya startelvor."
           else

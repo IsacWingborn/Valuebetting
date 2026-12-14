@@ -95,6 +95,9 @@ th{font-weight:600;color:var(--mut);font-size:14px}
   </div>
   <div id="vl"></div>
   <p class="note" id="vl-note"></p>
+  <h2 style="margin-top:32px">Skuggspel</h2>
+  <p class="lead">Sidan spelar på låtsas, 100 kr per spel, varje gång den ser värde, och rättar spelen själv. Så ser vi om fördelen håller innan någon satsar på riktigt. CLV visar om spelet slog stängningsoddset, det säkraste tidiga tecknet på verklig fördel.</p>
+  <div id="sh"></div>
  </div>
 </section>
 <section class="band" id="oversikt" data-view="oversikt" style="background:var(--soft)">
@@ -1031,6 +1034,20 @@ function vlBind(){
  $('#vl').onclick=e=>{const b=e.target.closest('button[data-vl]');if(!b)return;const x=VLS[+b.dataset.vl];const id=MKID[x.mk]&&(x.v==='Over'||x.mk==='G2.5')?(x.mk==='G2.5'&&x.v==='Under'?'U25':MKID[x.mk]):x.mk==='1X2'?{Home:'1',Draw:'X',Away:'2'}[x.v]:x.mk==='BTTS'?(x.v==='Yes'?'BT':'NBT'):null;
   openBet({mk:id&&x.H?id:'CUST',div:x.e.code,h:x.H||'',a:x.A||'',d:x.e.d,odds:x.odds,p:x.p,label:x.e.h+' – '+x.e.a+': '+mkLabel(x.mk,x.v)})};
 }
+/* ---------- Skuggspel ----------
+   docs/data/shadow.json skrivs av scripts/shadow.py i nattflödet och flödet för startelvor. */
+let SH=null;
+async function renderShadow(){
+ const box=$('#sh');if(!box)return;
+ SH??=await fetch('data/shadow.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
+ if(!SH){box.innerHTML='<p class="note">Skuggspelen startar i natt.</p>';return}
+ const card=(k,x)=>'<div><span>'+k+'</span><b>'+(x.roi==null?'–':(x.roi>0?'+':'')+f1(x.roi*100,1)+' %')+'</b><small class="note">'+x.settled+' avgjorda av '+x.bets+(x.settled?', '+x.won+' vunna, '+(x.profit>0?'+':'')+x.profit+' kr':'')+'<br>CLV '+(x.clv==null?'–':(x.clv>0?'+':'')+f1(x.clv*100,1)+' % ('+Math.round(x.clv_pos*100)+' % slog stängningen, '+x.clv_n+' spel)')+'</small></div>';
+ const st={won:'<span class="won">Vunnet</span>',lost:'<span class="lost">Förlorat</span>',void:'Ogiltigt',open:'Öppet'};
+ const B=SH.bets.slice().sort((a,b)=>(b.status==='open')-(a.status==='open')||(a.status==='open'?(a.kick||a.d).localeCompare(b.kick||b.d):(b.d).localeCompare(a.d))).slice(0,40);
+ box.innerHTML='<div class="sum">'+Object.entries(SH.summary).map(([k,x])=>card(k,x)).join('')+'</div><p class="note">Startade '+esc(nice(SH.start))+'. Räkna med minst ett par hundra avgjorda spel innan återbäringen säger något. CLV visar sig mycket snabbare.</p>'+
+  (B.length?'<div class="scroll"><table class="stack"><thead><tr><th>Match</th><th>Spel</th><th>Odds</th><th>Värde</th><th>CLV</th><th>Status</th><th>Strategi</th></tr></thead><tbody>'+B.map(b=>
+   '<tr><td><b>'+esc(b.h+' – '+b.a)+'</b><small class="note" style="display:block">'+esc(nice(b.d)+' · '+(DB.lg[b.code]?.name||b.code))+'</small></td><td>'+esc(mkLabel(b.mk,b.v))+'</td><td>'+f1(b.odds,2)+'</td><td>+'+f1(b.edge*100,1)+' %</td><td>'+(b.clv==null?'–':'<span class="'+(b.clv>0?'won':'lost')+'">'+(b.clv>0?'+':'')+f1(b.clv*100,1)+' %</span>')+'</td><td>'+(st[b.status]||b.status)+(b.score?' <small class="note">'+esc(b.score)+'</small>':'')+'</td><td>'+esc(b.strat)+'</td></tr>').join('')+'</tbody></table></div>':'');
+}
 /* ---------- Spelarprops ----------
    Byggs på varje spelares matcher i Highlightly-datan (raw-filerna):
    per 90 minuter, krympt mot snittet för positionen (som om spelaren hade 450 extra
@@ -1450,7 +1467,7 @@ function go(v){if(location.hash!=='#'+v)location.hash=v;else show()}
 function show(){let v=(location.hash||'').slice(1);v=OLD[v]||v;if(!VIEWS.includes(v))v='oversikt';
  document.querySelectorAll('[data-view]').forEach(e=>{e.hidden=e.dataset.view!==v});
  document.querySelectorAll('#tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+v){a.setAttribute('aria-current','page');a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current')});
- window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest();if(v==='vardelista')renderVL();if(v==='lag')renderTeam();if(v==='profil')renderProfile();if(v==='topp')feedLoad()}
+ window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest();if(v==='vardelista'){renderVL();renderShadow()}if(v==='lag')renderTeam();if(v==='profil')renderProfile();if(v==='topp')feedLoad()}
 function ovVal(){
  const L=DB.fx.filter(f=>!started(f)&&DB.lg[f.div]).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1).slice(0,8);
  $('#ov-val').innerHTML=L.length?L.map((f,i)=>{const m=mktProb(f);return'<li><button data-i="'+i+'"><b>'+esc(f.h+' – '+f.a)+'</b><span class="tag">'+(m['1']!=null?pc(m['1'])+' · '+pc(m.X)+' · '+pc(m['2']):'')+'</span><small>'+esc(nice(f.d)+' '+se(f.t)+' · '+(DB.lg[f.div]?.name||f.div))+'</small></button></li>'}).join('')
@@ -1476,7 +1493,7 @@ function ovRest(){
 function persist(){ST.set('vb.sel',S)}
 function render(){
  if(!Object.keys(DB.lg).length){$('#mt').textContent='Ingen data än';$('#msub').textContent='Datan hämtas automatiskt varje natt. Du kan också dra in filer längre ner.';renderData();return}
- if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderPl();renderForm();renderTab();renderData();renderStk();ovVal();ovRest();if(!$('#vardelista').hidden)renderVL();if(!$('#lag').hidden)renderTeam()}
+ if(!DB.lg[S.lg])S.lg=Object.keys(DB.lg)[0];renderCtl();renderTop();renderFx();renderMk();renderPl();renderForm();renderTab();renderData();renderStk();ovVal();ovRest();if(!$('#vardelista').hidden){renderVL();renderShadow()}if(!$('#lag').hidden)renderTeam()}
 
 $('#lg').onchange=e=>{S.lg=e.target.value;S.h='';S.a='';persist();render()};
 $('#th').onchange=e=>{S.h=e.target.value;persist();render()};

@@ -47,6 +47,9 @@ jobs:
           HIGHLIGHTLY_BUDGET: ${{ github.event.inputs.budget || '7000' }}
           HIGHLIGHTLY_ONLY: ${{ github.event.inputs.leagues }}
         run: python scripts/fetch_players.py
+      - name: Skuggspel (rätta och lägg nya)
+        if: always()
+        run: python scripts/shadow.py
       - name: Spara ändringar
         if: always()
         run: |
