@@ -592,13 +592,17 @@ function model(c,H,A,n,b,ref){
  if(gC?.t?.[H]&&gC.t[A]){ch=Math.exp(gC.c+gC.h+gC.t[H][0]+gC.t[A][1]);ca=Math.exp(gC.c+gC.t[A][0]+gC.t[H][1]);cd=gC.disp||1}
  if(gK?.t?.[H]&&gK.t[A]){const sf=gK.season||1;kh=Math.exp(gK.c+gK.h+gK.t[H][0]+gK.t[A][1])*sf;ka=Math.exp(gK.c+gK.t[A][0]+gK.t[H][1])*sf;kd=gK.disp||1}
  const derby=isDerby(H,A);if(derby&&kh!=null){const f=RT?.derby_cards||1.18;kh*=f;ka*=f}
+ // Kort efter kort vila: med 4 dagar eller mindre sedan förra matchen (liga eller cup) fick laget 3,5 % färre
+ // kort och motståndaren 2,5 % färre (fem säsonger, cirka 8 000 lagmatcher). Mål och hörnor påverkades inte.
+ const fd=DB.fx.find(f=>f.div===c&&f.h===H&&f.a===A&&!started(f))?.d||TODAY,rh=restDays(c,H,fd),ra=restDays(c,A,fd);
+ if(kh!=null){const sh=rh!=null&&rh<=4,sa=ra!=null&&ra<=4;kh*=(sh?0.965:1)*(sa?0.975:1);ka*=(sa?0.965:1)*(sh?0.975:1)}
  const rm=ref?M.filter(m=>m.ref===ref):[];let rf=1,ravg=null;
  // Domarens snitt visas, men räknas inte in: i bakåttestet blev kortmodellen sämre med domarjustering.
  if(rm.length&&kh!=null){const tot=rm.map(m=>add(add(m.hy,m.hr),add(m.ay,m.ar)));ravg=meanOf(tot,x=>x)}
  // Mål: lagstyrkemodellen från flera säsonger när båda lagen finns i den.
  const g=RT?.leagues?.[c],th=g?.t?.[H],ta=g?.t?.[A];let lh2=lh,la2=la,rho=0,src='säsong';
  if(th&&ta){lh2=Math.exp(g.c+g.h+th[0]+ta[1]);la2=Math.exp(g.c+ta[0]+th[1]);rho=g.rho;src='flera säsonger'}
- return{lh:lh2,la:la2,rho,src,cd,kd,derby,ch,ca,kh,ka,rf,ravg,rn:rm.length,nh:hm.length,na:am.length,mu};
+ return{lh:lh2,la:la2,rho,src,cd,kd,derby,rh,ra,ch,ca,kh,ka,rf,ravg,rn:rm.length,nh:hm.length,na:am.length,mu};
 }
 const pmf=(l,max)=>{const p=[Math.exp(-l)];for(let k=1;k<=max;k++)p.push(p[k-1]*l/k);return p};
 // Över en lina. disp>1 ger negativ binomial: hörnor och kort varierar mer än Poisson (cirka 15–20 %).
@@ -679,7 +683,7 @@ function renderMk(){
  $('#mk').oninput=e=>{const i=e.target.closest('input');if(!i)return;const k=key();(ODDS[k]??={})[i.dataset.id]=i.value.trim()===''?'':num(i.value);ST.set('vb.odds',ODDS);val(i.dataset.id)};
  const s=o.s||{};$('#s1').value=s['1']??'';$('#sX').value=s.X??'';$('#s2').value=s['2']??'';renderSk();
  const fxr=fx?.ref||'';
- $('#facts').innerHTML=[['Förväntade hörnor',f1(P.ct)+' ('+f1(R.ch)+' – '+f1(R.ca)+')'],['Förväntade kort',f1(P.kt)+' ('+f1(R.kh)+' – '+f1(R.ka)+')'],['Domare',fxr||'okänd'],['Domarens kortsnitt',R.ravg==null?'–':f1(R.ravg)+' ('+R.rn+' matcher)'],['Ligans snitt mål',f1(R.mu.hg+R.mu.ag,2)],['Ligans snitt hörnor',f1(R.mu.hc==null?null:R.mu.hc+R.mu.ac)],['Ligans snitt kort',f1(R.mu.hk==null?null:R.mu.hk+R.mu.ak)]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('');
+ $('#facts').innerHTML=[['Förväntade hörnor',f1(P.ct)+' ('+f1(R.ch)+' – '+f1(R.ca)+')'],['Förväntade kort',f1(P.kt)+' ('+f1(R.kh)+' – '+f1(R.ka)+')'],['Domare',fxr||'okänd'],['Domarens kortsnitt',R.ravg==null?'–':f1(R.ravg)+' ('+R.rn+' matcher)'],['Ligans snitt mål',f1(R.mu.hg+R.mu.ag,2)],['Ligans snitt hörnor',f1(R.mu.hc==null?null:R.mu.hc+R.mu.ac)],['Ligans snitt kort',f1(R.mu.hk==null?null:R.mu.hk+R.mu.ak)],['Vila (dagar sedan förra matchen)',(R.rh??'–')+' – '+(R.ra??'–')]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('');
 }
 function val(id){const c=document.getElementById('v-'+id);if(!c)return;const p=fairP(id);const o=num(document.getElementById('o-'+id).value);
  if(!o||o<=1){c.textContent='–';c.className='';return}const v=p*o-1;c.innerHTML='<span class="'+(v>=0.05?'pos':v<0?'neg':'')+'">'+(v>0?'+':'')+Math.round(v*100)+' %</span>'}
@@ -738,6 +742,13 @@ function cardMarket(){const ho=hlOdds(),mod=(R.kh??0)+(R.ka??0);if(!ho||!mod)ret
  if(!L.length)return{f:1,mu:null};let best=null,be=1e9;
  for(let m=1;m<=9;m+=0.02){const e=L.reduce((s,[l,p])=>s+(over(m,l,R.kd||1)-p)**2,0);if(e<be){be=e;best=m}}
  return{f:clamp(best/mod,0.7,1.4),mu:best}}
+/* Dagar sedan lagets förra match, i ligan eller i en cup. */
+const RESTC={};
+function restDays(code,team,d){
+ const key=code+'|'+team;if(!RESTC[key]){const ds=new Set((DB.lg[code]?.m||[]).filter(m=>m.h===team||m.a===team).map(m=>m.d));
+  for(const[c,l]of Object.entries(DB.lg)){if(!l.cup)continue;for(const m of l.m)for(const t of[m.h,m.a]){const x=domOf(t);if(x&&x.code===code&&x.fd===team)ds.add(m.d)}}
+  RESTC[key]=[...ds].sort()}
+ const prev=RESTC[key].filter(x=>x<d).pop();if(!prev)return null;return Math.round((Date.parse(d)-Date.parse(prev))/864e5)}
 /* ---------- Cuper ----------
    Cuperna (Champions League, Europa League, Conference League och de nationella cuperna) hämtas från
    Highlightly. Lag från olika ligor är svåra att jämföra direkt, så:
