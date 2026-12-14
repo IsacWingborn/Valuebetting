@@ -39,7 +39,7 @@ th:first-child,td:first-child{text-align:left}
 th{font-weight:600;color:var(--mut);font-size:14px}
 .note{font-size:14px;color:var(--mut)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;white-space:normal;overflow-wrap:break-word;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}#topp .stack td:first-child{width:auto}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -361,6 +361,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 
 <style>
 #b-ch{width:100%;height:170px;display:block;margin:6px 0 14px}
+.kup{display:block;width:max-content;margin-top:6px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--soft);color:var(--ink);text-decoration:none;font-size:.9em;font-weight:500}
 .won{color:var(--win);font-weight:600}.lost{color:var(--bad);font-weight:600}
 .flt{display:flex;flex-wrap:wrap;gap:6px}
 .flt button{background:var(--soft);border:1px solid var(--line);color:var(--ink);font-weight:500}
@@ -1715,7 +1716,7 @@ function renderBets(){
  ovRest();
  const show=L.filter(b=>BF==='all'||(BF==='open'?b.status==='open':b.status!=='open'));
  $('#b-tab').innerHTML=show.length?'<thead><tr><th>Datum</th><th>Spel</th><th>Odds</th><th>Insats</th><th>Värde</th><th>Status</th><th>Resultat</th><th>Stängning</th><th></th></tr></thead><tbody>'+show.map(b=>{const v=b.p&&b.odds?b.p*b.odds-1:null,pf=profit(b);
-  return'<tr><td>'+esc(nice(b.d))+'</td><td>'+esc(b.label)+(b.img?' <a href="#" data-img="'+esc(b.id)+'" aria-label="Visa kupong">📷</a>':'')+(b.score?' <span class="note">('+esc(b.score)+')</span>':'')+(b.note?'<br><span class="note">'+esc(b.note).replace(/\n/g,'<br>')+'</span>':'')+'</td><td>'+(b.odds?f1(b.odds,2):'–')+'</td><td>'+(b.stake??'–')+'</td><td>'+(v==null?'–':'<span class="'+(v>=0.05?'pos':'')+'">'+(v>0?'+':'')+Math.round(v*100)+' %</span>')+'</td><td><select data-id="'+esc(b.id)+'" aria-label="Status">'+[['open','Öppen'],['won','Vunnen'],['lost','Förlorad'],['void','Ogiltig']].map(([k,l])=>'<option value="'+k+'"'+(b.status===k?' selected':'')+'>'+l+'</option>').join('')+'</select></td><td class="'+(pf>0?'won':pf<0?'lost':'')+'">'+(b.status==='open'?'':kr(pf))+'</td><td>'+(b.close?f1(b.close,2)+(b.odds?' <span class="'+(b.odds>b.close?'won':'lost')+'">'+(b.odds>b.close?'slog':'sämre')+'</span>':''):'–')+'</td><td><button class="ghost sm" data-del="'+esc(b.id)+'" aria-label="Ta bort spelet">×</button></td></tr>'}).join('')+'</tbody>'
+  return'<tr><td>'+esc(nice(b.d))+(b.img?'<a href="#" class="kup" data-img="'+esc(b.id)+'">📷 Kupong</a>':'')+'</td><td>'+esc(b.label)+(b.score?' <span class="note">('+esc(b.score)+')</span>':'')+(b.note?'<br><span class="note">'+esc(b.note).replace(/\n/g,'<br>')+'</span>':'')+'</td><td>'+(b.odds?f1(b.odds,2):'–')+'</td><td>'+(b.stake??'–')+'</td><td>'+(v==null?'–':'<span class="'+(v>=0.05?'pos':'')+'">'+(v>0?'+':'')+Math.round(v*100)+' %</span>')+'</td><td><select data-id="'+esc(b.id)+'" aria-label="Status">'+[['open','Öppen'],['won','Vunnen'],['lost','Förlorad'],['void','Ogiltig']].map(([k,l])=>'<option value="'+k+'"'+(b.status===k?' selected':'')+'>'+l+'</option>').join('')+'</select></td><td class="'+(pf>0?'won':pf<0?'lost':'')+'">'+(b.status==='open'?'':kr(pf))+'</td><td>'+(b.close?f1(b.close,2)+(b.odds?' <span class="'+(b.odds>b.close?'won':'lost')+'">'+(b.odds>b.close?'slog':'sämre')+'</span>':''):'–')+'</td><td><button class="ghost sm" data-del="'+esc(b.id)+'" aria-label="Ta bort spelet">×</button></td></tr>'}).join('')+'</tbody>'
   :'<tbody><tr><td class="note">Inga spel här än. Klicka på "+ Spel" i tabellen med spelmarknader, eller på "+ Eget spel".</td></tr></tbody>';
 }
 function drawChart(set){
@@ -1840,7 +1841,7 @@ function renderFeed(){
   .sort((a,b)=>FEED.f==='open'?(a.d||'').localeCompare(b.d||'')||(b.created||0)-(a.created||0):(b.updated||0)-(a.updated||0));
  const st={won:'<span class="won">Vunnet</span>',lost:'<span class="lost">Förlorat</span>',void:'Ogiltigt',open:'Öppet'};
  box.innerHTML=L.length?'<div class="scroll"><table class="stack"><thead><tr><th>Vem</th><th>Spel</th><th>Odds</th><th>Insats</th><th>Datum</th><th>Status</th></tr></thead><tbody>'+L.map((x,i)=>
-  '<tr'+(x.uid===USER.uid?' class="hi"':'')+'><td><b>'+esc(x.name||'?')+'</b>'+(x.uid===USER.uid?' <small class="note">du</small>':'')+'</td><td>'+esc(x.label)+(x.img?' <a href="#" data-fi="'+i+'" aria-label="Visa kupong">📷</a>':'')+(x.div&&x.h&&x.a&&DB.lg[x.div]?' <a href="#analys" data-fd="'+i+'" class="note">analysera</a>':'')+'</td><td>'+(x.odds?f1(x.odds,2):'–')+'</td><td>'+(x.stake!=null?Math.round(x.stake)+' kr':'–')+'</td><td>'+esc(nice(x.d))+'</td><td>'+(st[x.status]||esc(x.status))+(x.score?' <small class="note">'+esc(x.score)+'</small>':'')+'</td></tr>').join('')+'</tbody></table></div>'
+  '<tr'+(x.uid===USER.uid?' class="hi"':'')+'><td><b>'+esc(x.name||'?')+'</b>'+(x.uid===USER.uid?' <small class="note">du</small>':'')+(x.img?'<a href="#" class="kup" data-fi="'+i+'">📷 Kupong</a>':'')+'</td><td>'+esc(x.label)+(x.div&&x.h&&x.a&&DB.lg[x.div]?' <a href="#analys" data-fd="'+i+'" class="note">analysera</a>':'')+'</td><td>'+(x.odds?f1(x.odds,2):'–')+'</td><td>'+(x.stake!=null?Math.round(x.stake)+' kr':'–')+'</td><td>'+esc(nice(x.d))+'</td><td>'+(st[x.status]||esc(x.status))+(x.score?' <small class="note">'+esc(x.score)+'</small>':'')+'</td></tr>').join('')+'</tbody></table></div>'
   :'<p class="note">'+(FEED.f==='open'?'Inga öppna spel delade just nu.':'Inga avgjorda spel de senaste 30 dagarna.')+' Bara den som slagit på "Dela mina spel" syns här.</p>';
  box.onclick=e=>{const fi=e.target.closest('a[data-fi]');if(fi){e.preventDefault();const x=L[+fi.dataset.fi];shotShow(['shots',x.uid+'__'+x.id],x.name+': '+x.label);return}const a=e.target.closest('a[data-fd]');if(!a)return;e.preventDefault();const x=L[+a.dataset.fd];S.lg=x.div;S.h=x.h;S.a=x.a;persist();render();go('analys')};
 }
