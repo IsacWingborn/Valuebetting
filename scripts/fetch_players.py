@@ -579,7 +579,9 @@ def main():
         state = {"season": season, "leagues": {}}
     global calls, limit
     calls = used_today(state, today)
-    reserve = 3 * len(todays_fixtures(today)) + len(LEAGUES) + 50
+    tf = todays_fixtures(today)
+    # 3 anrop per match för startelvor och odds, plus oddsserien (cirka 7 bilder per toppmatch).
+    reserve = 3 * len(tf) + 7 * sum(f.get("div") in SNAP_LEAGUES for f in tf) + len(LEAGUES) + 50
     limit = max(0, BUDGET - reserve)
     global MIN_LEFT
     MIN_LEFT = reserve
