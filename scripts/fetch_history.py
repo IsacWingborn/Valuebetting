@@ -18,7 +18,7 @@ SEASONS_BACK = 5
 
 HCOLS = ["d", "h", "a", "hg", "ag", "hs", "as", "hst", "ast", "hc", "ac", "hy", "ay", "hr", "ar",
          "ah", "ad", "aa", "ch", "cd", "ca", "ph", "pd", "pa", "pch", "pcd", "pca",
-         "mh", "md", "ma", "mch", "mcd", "mca", "ao", "au", "co", "cu", "pco", "pcu"]
+         "mh", "md", "ma", "mch", "mcd", "mca", "ao", "au", "co", "cu", "pco", "pcu", "hth", "hta"]
 
 
 def row(r):
@@ -33,7 +33,8 @@ def row(r):
             pick(r, "MaxH", "BbMxH"), pick(r, "MaxD", "BbMxD"), pick(r, "MaxA", "BbMxA"),
             pick(r, "MaxCH"), pick(r, "MaxCD"), pick(r, "MaxCA"),
             pick(r, "Avg>2.5", "BbAv>2.5"), pick(r, "Avg<2.5", "BbAv<2.5"),
-            pick(r, "AvgC>2.5"), pick(r, "AvgC<2.5"), pick(r, "PC>2.5"), pick(r, "PC<2.5")]
+            pick(r, "AvgC>2.5"), pick(r, "AvgC<2.5"), pick(r, "PC>2.5"), pick(r, "PC<2.5"),
+            pick(r, "HTHG"), pick(r, "HTAG")]
 
 
 def played(rows):
@@ -46,6 +47,15 @@ def save(name, matches):
         json.dump({"cols": HCOLS, "matches": matches}, f, ensure_ascii=False, separators=(",", ":"))
 
 
+def has_cols(name):
+    """Sparad fil med alla nuvarande kolumner (äldre filer saknar halvtidsresultat och hämtas om)."""
+    try:
+        with open(os.path.join(OUT, name), encoding="utf-8") as f:
+            return json.load(f).get("cols") == HCOLS
+    except (OSError, ValueError):
+        return False
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     cur = season_code(dt.date.today())
@@ -55,7 +65,7 @@ def main():
     for code in MAIN:
         for s in seasons:
             name = f"{code}_{s}.json"
-            if s != cur and os.path.exists(os.path.join(OUT, name)):
+            if s != cur and os.path.exists(os.path.join(OUT, name)) and has_cols(name):
                 done.append(name)
                 continue
             try:
