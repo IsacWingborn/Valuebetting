@@ -422,6 +422,35 @@ def kickoff(s):
         return None
 
 
+SNAP_LEAGUES = ["E0", "SP1", "I1", "D1", "F1", "CL", "EL", "ECL"]
+SNAP_MAX = 30
+
+
+def snapshots(up, LU, SN, now, log):
+    """Oddsserie runt startelvan: en ögonblicksbild per körning (var 15:e minut) från 100 till 2 minuter före
+    avspark, för toppligorna och Europacuperna. Används för att testa om oddsen hinner flytta sig efter att
+    startelvan släppts (startelvelarmet). Högst SNAP_MAX anrop per körning."""
+    n = 0
+    for mid, u in sorted(up.items(), key=lambda x: x[1]["kick"]):
+        k = kickoff(u["kick"])
+        if not k or u["code"] not in SNAP_LEAGUES or not (k - dt.timedelta(minutes=100) <= now <= k - dt.timedelta(minutes=2)):
+            continue
+        if n >= SNAP_MAX:
+            break
+        o = parse_odds(api("/odds", matchId=mid))
+        n += 1
+        if not o or "1X2" not in o:
+            continue
+        x, gl = o["1X2"], o.get("G2.5", {})
+        row = [now.strftime("%Y-%m-%dT%H:%M"), *[x.get(s, [None])[0] for s in ("Home", "Draw", "Away")],
+               *[x.get(s, [None, None])[1] for s in ("Home", "Draw", "Away")],
+               gl.get("Over", [None])[0], gl.get("Under", [None])[0], mid in LU]
+        e = SN.setdefault(mid, {"code": u["code"], "d": u["kick"][:10], "kick": u["kick"], "h": u["h"], "a": u["a"], "s": []})
+        e["s"].append(row)
+    if n:
+        log.append(f"Oddsserie: {n} ögonblicksbilder")
+
+
 def lineups():
     """Hämtar startelvor för matcher som börjar inom 75 minuter (eller nyss har börjat)."""
     now = dt.datetime.now(dt.timezone.utc)
@@ -432,6 +461,7 @@ def lineups():
     up = state.setdefault("upcoming", {})
     listed = state.setdefault("listed_day", {})
     LU = load("lineups.json", {})
+    SN = load("snaps.json", {})
     OD = {}
     log = []
     try:
@@ -456,6 +486,8 @@ def lineups():
             h, a = side(g(j, "homeTeam", default={})), side(g(j, "awayTeam", default={}))
             if len(h["xi"]) >= 11 and len(a["xi"]) >= 11:
                 LU[mid] = {"code": u["code"], "d": u["kick"][:10], "kick": u["kick"], "h": u["h"], "a": u["a"], "home": h, "away": a}
+                if mid in SN:
+                    SN[mid]["lu"] = now.strftime("%Y-%m-%dT%H:%M")
                 log.append(f"Startelvor: {u['h']} – {u['a']}")
                 # Oddsen strax före avspark ligger nära stängningsoddsen.
                 o = parse_odds(api("/odds", matchId=mid))
@@ -463,6 +495,7 @@ def lineups():
                     OD.setdefault(u["code"], load(f"odds-{u['code']}.json", {}))
                     OD[u["code"]][mid] = keep_first(OD[u["code"]].get(mid), {
                         "d": u["kick"][:10], "h": u["h"], "a": u["a"], "t": now.strftime("%Y-%m-%dT%H:%M"), "o": o})
+        snapshots(up, LU, SN, now, log)
     except OutOfBudget:
         log.append("Dagens anropskvot är slut.")
     except RuntimeError as e:
@@ -470,6 +503,8 @@ def lineups():
     finally:
         cut = (today - dt.timedelta(days=45)).isoformat()
         LU = {k: v for k, v in LU.items() if v["d"] >= cut}
+        SN = {k: v for k, v in SN.items() if v["d"] >= (today - dt.timedelta(days=90)).isoformat()}
+        save("snaps.json", SN)
         state["upcoming"] = {k: v for k, v in up.items() if v["kick"][:10] >= today.isoformat()}
         state["budget"] = {"day": today.isoformat(), "used": calls}
         save("lineups.json", LU)
