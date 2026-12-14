@@ -11,7 +11,7 @@ import datetime as dt, json, os, sys, time, urllib.parse, urllib.request
 
 KEY = os.environ.get("SPORTSGAMEODDS_KEY", "")
 BASE = "https://api.sportsgameodds.com/v2"
-# Gratisnivån har bara Champions League; övriga kräver Rookie-planen.
+# Gratisnivån har bara Champions League (fotboll); övriga kräver Rookie-planen. Välj ligor med SGO_LEAGUES.
 LEAGUES = {"EPL": "E0", "LA_LIGA": "SP1", "IT_SERIE_A": "I1", "BUNDESLIGA": "D1", "FR_LIGUE_1": "F1",
            "UEFA_CHAMPIONS_LEAGUE": "CL", "UEFA_EUROPA_LEAGUE": "EL"}
 BOOKS = ["unibet", "pinnacle", "betsson", "leovegas", "bet365", "williamhill", "betfairexchange"]
@@ -75,7 +75,10 @@ def main():
     now = dt.datetime.now(dt.timezone.utc)
     before = (now + dt.timedelta(hours=HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     used, out = 0, {}
+    want = (os.environ.get("SGO_LEAGUES") or "UEFA_CHAMPIONS_LEAGUE").split(",")
     for lid, code in LEAGUES.items():
+        if lid not in want:
+            continue
         cursor = None
         while used < MAX_OBJ:
             q = dict(leagueID=lid, oddsAvailable="true", startsAfter=now.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -135,7 +138,9 @@ def parse_event(e, code):
         stat, bt = o.get("statID"), o.get("betTypeID")
         line = o.get("bookOverUnder") or o.get("fairOverUnder")
         mk = stat + ("" if bt == "yn" else "@" + str(line))
-        pl = rec["p"].setdefault(pid, {"n": (players.get(pid) or {}).get("name") or pid, "tm": (players.get(pid) or {}).get("teamID"), "m": {}})
+        tid = (players.get(pid) or {}).get("teamID")
+        side = "h" if tid and tid == (teams.get("home") or {}).get("teamID") else "a" if tid and tid == (teams.get("away") or {}).get("teamID") else None
+        pl = rec["p"].setdefault(pid, {"n": (players.get(pid) or {}).get("name") or pid, "s": side, "m": {}})
         row = {"fair": dec(o.get("fairOdds")), "book": dec(o.get("bookOdds"))}
         for b, v in (o.get("byBookmaker") or {}).items():
             if b in BOOKS and v.get("available", True):

@@ -29,6 +29,7 @@ jobs:
       - name: Hämta spelarodds
         env:
           SPORTSGAMEODDS_KEY: ${{ secrets.SPORTSGAMEODDS_KEY }}
+          SGO_LEAGUES: ${{ vars.SGO_LEAGUES }}
         run: python scripts/fetch_sgo.py ${{ github.event.inputs.mode }}
       - name: Spara ändringar
         run: |
