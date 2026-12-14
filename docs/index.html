@@ -87,7 +87,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
 <section class="band" id="builders" data-view="builders">
  <div class="wrap">
   <h1 class="title" style="margin-bottom:6px">Bet builders</h1>
-  <p class="lead">Sidan simulerar kommande matcher tusentals gånger och letar kombinationer där benen hänger ihop, till exempel att en anfallare gör mål och laget vinner. Sådana kombinationer är mer sannolika än vad oberoende odds säger, och spelbolag ger ofta för lågt odds på dem. Jämför med bolagets bet builder-odds: spela bara om det är minst det rättvisa oddset, helst 5–10 % högre.</p>
+  <p class="lead">Sidan simulerar kommande matcher tusentals gånger och letar kombinationer där benen hänger ihop, till exempel att en anfallare gör mål och laget vinner. Sådana kombinationer är mer sannolika än vad oberoende odds säger. Spelbolagen räknar också med kopplingen, och våra jämförelser med Unibet visar att de vanliga kombinationerna (laget vinner, anfallaren gör mål, över 2,5) har stor marginal. Om bolaget missar är det i ovanligare kombinationer. Jämför med bolagets bet builder-odds: spela bara om det är minst det rättvisa oddset, helst 5–10 % högre.</p>
   <div class="skc" style="gap:8px;flex-wrap:wrap;margin-bottom:14px">
    <div class="flt" id="hunt-day"><button data-v="1" aria-pressed="true">I dag och i morgon</button><button data-v="3" aria-pressed="false">3 dagar</button></div>
    <div class="flt" id="hunt-scope"><button data-v="top" aria-pressed="true">Toppligor och Europa</button><button data-v="all" aria-pressed="false">Alla ligor</button></div>
@@ -95,7 +95,10 @@ th{font-weight:600;color:var(--mut);font-size:14px}
   </div>
   <p class="note" id="hunt-i">Tryck på knappen. Det tar några sekunder per match. Bäst efter att startelvorna släppts, ungefär en timme före avspark.</p>
   <div id="hunt"></div>
-  <p class="note">Lyft = hur mycket mer sannolik kombinationen är än om benen vore oberoende. Spelarben tas bara för troliga startspelare (minst tre starter av fem, eller släppt startelva). Kombinationer där ett ben nästan följer av ett annat, som samma spelare gör mål och skott på mål, tas inte med. Simuleringen är inte testad mot spelbolagens bet builder-odds: logga spelen så syns det i facit.</p>
+  <p class="note">Lyft = hur mycket mer sannolik kombinationen är än om benen vore oberoende. Spelarben tas bara för troliga startspelare (minst tre starter av fem, eller släppt startelva). Kombinationer där ett ben nästan följer av ett annat, som samma spelare gör mål och skott på mål, tas inte med. Skriv in bolagets odds och tryck Spara pris, så hamnar kombinationen i jämförelsen nedan.</p>
+  <h2 style="margin-top:28px">Jämförelse med spelbolaget</h2>
+  <p class="lead">Här samlas bolagets odds på kombinationer du sparat från jakten eller kalkylatorn. Efter matchen rättas de automatiskt. Med tiden syns om bolaget ger mer eller mindre än rättvist odds, och för vilka typer av kombinationer. Inga pengar, bara priser.</p>
+  <div id="bbl"></div>
  </div>
 </section>
 <section class="band" id="vardelista" data-view="vardelista">
@@ -927,11 +930,55 @@ async function huntBB(){
 function renderHunt(){
  const box=$('#hunt'),R_=HUNT.res;if(!R_)return;
  box.innerHTML=R_.length?'<div class="scroll"><table class="stack"><thead><tr><th>Match</th><th>Kombination</th><th>Rättvist odds</th><th>Om oberoende</th><th>Lyft</th><th></th></tr></thead><tbody>'+R_.slice(0,60).map((x,i)=>
-  '<tr><td><b>'+esc(x.f.h+' – '+x.f.a)+'</b><small class="note" style="display:block">'+esc(nice(x.f.d)+' '+se(x.f.t)+' · '+(DB.lg[x.f.div]?.name||x.f.div))+(x.lu?' · startelvor klara':'')+'</small></td><td>'+x.legs.map(l=>esc(l.label)).join('<br>')+'</td><td><b>'+f1(1/x.p,2)+'</b></td><td>'+f1(1/x.ind,2)+'</td><td class="won">+'+f1((x.lift-1)*100,0)+' %</td><td><button class="ghost sm" data-hb="'+i+'">+ Logga</button></td></tr>').join('')+'</tbody></table></div>'
+  '<tr><td><b>'+esc(x.f.h+' – '+x.f.a)+'</b><small class="note" style="display:block">'+esc(nice(x.f.d)+' '+se(x.f.t)+' · '+(DB.lg[x.f.div]?.name||x.f.div))+(x.lu?' · startelvor klara':'')+'</small></td><td>'+x.legs.map(l=>esc(l.label)).join('<br>')+'</td><td><b>'+f1(1/x.p,2)+'</b></td><td>'+f1(1/x.ind,2)+'</td><td class="won">+'+f1((x.lift-1)*100,0)+' %</td><td><div class="skc" style="gap:6px;flex-wrap:wrap"><input data-ho="'+i+'" inputmode="decimal" placeholder="Bolagets odds" aria-label="Bolagets odds" style="width:110px"><button class="ghost sm" data-hs="'+i+'">Spara pris</button><button class="ghost sm" data-hb="'+i+'">+ Logga spel</button></div><small class="note" data-hv="'+i+'"></small></td></tr>').join('')+'</tbody></table></div>'
   :'<p class="note">Hittade inga kombinationer med tydlig koppling. Prova en längre period eller alla ligor.</p>';
- box.onclick=e=>{const b=e.target.closest('button[data-hb]');if(!b)return;const x=HUNT.res[+b.dataset.hb];
+ box.oninput=e=>{const i=e.target.dataset?.ho;if(i==null)return;const x=HUNT.res[+i],o=num(e.target.value),v=box.querySelector('[data-hv="'+i+'"]');
+  if(o&&o>1){const ev=x.p*o-1;v.textContent='Värde '+(ev>0?'+':'')+f1(ev*100,1)+' %';v.className=ev>=0.05?'won':ev<0?'lost':'note'}else{v.textContent='';v.className='note'}};
+ box.onclick=async e=>{const sv=e.target.closest('button[data-hs]');
+  if(sv){const i=+sv.dataset.hs,x=HUNT.res[i],o=num(box.querySelector('[data-ho="'+i+'"]').value),v=box.querySelector('[data-hv="'+i+'"]');
+   if(!o||o<1.01){v.textContent='Skriv bolagets odds först.';v.className='note';return}
+   await bbSave({d:x.f.d,t:x.f.t||'',div:x.f.div,h:x.f.h,a:x.f.a,legs:x.legs.map(l=>({m:l.m,label:l.label,p:l.p||null})),p:x.p,naive:x.ind,odds:o,src:'jakt'});
+   sv.textContent='Sparad';sv.disabled=true;return}
+  const b=e.target.closest('button[data-hb]');if(!b)return;const x=HUNT.res[+b.dataset.hb];
   openBet({mk:'CUST',div:x.f.div,h:x.f.h,a:x.f.a,d:x.f.d,p:x.p,label:'Bet builder '+x.f.h+' – '+x.f.a+': '+x.legs.map(l=>l.label).join(' + ')})};
 }
+/* ---------- Jämförelse med spelbolagets bet builder-odds ----------
+   Sparar bolagets pris på en kombination tillsammans med vårt rättvisa odds, rättar den efter matchen
+   (lagben från resultatfilen, spelarben från spelarstatistiken) och sammanställer per typ av kombination. */
+let BBLOG=null;
+async function bbSave(e){e.book=e.book||'Unibet';e.status='open';const r=await bbStore.add(e);(BBLOG??=[]).push(r);renderBBLog();return r}
+const bbType=e=>{const ms=e.legs.filter(l=>l.p).map(l=>l.m);return ms.some(m=>m==='sh2'||m==='sot1'||m==='sot2')?'Med skottben':ms.includes('card')?'Med kortben':ms.includes('goal')?'Med målgörare':'Bara matchben'};
+async function bbSettle(e){
+ const m=betMatch(e);if(!m||m.hg==null)return null;
+ const s={h:m.hg,a:m.ag,c:add(m.hc,m.ac),k:add(add(m.hy,m.hr),add(m.ay,m.ar))};let res='won';
+ for(const l of e.legs){let ok;
+  if(!l.p){if((l.m[0]==='C'||l.m==='U95C')&&s.c==null||(l.m[0]==='K'||l.m==='U45K')&&s.k==null)return null;ok=bbTeamOk(l.m,s)}
+  else{const X=await loadRaw(e.div);if(!X)return null;const names=Object.keys(plLeague(X).team),tn=matchTeam(l.p[0]==='h'?e.h:e.a,names),pid=l.p.slice(2);
+   const[y,mo,d]=e.d.split('-').map(Number),lim=ymd(new Date(y,mo-1,d+3));
+   const rows=X.filter(r=>r.team===tn&&r.d>=e.d&&r.d<=lim);if(!rows.length)return null;
+   const mid=rows.map(r=>r.m).sort()[0],r=rows.find(r=>r.m===mid&&(String(r.pid)===pid||r.name===pid));
+   if(!r||!(r.min>0))return'void';ok=PRES[l.m](r)}
+  if(!ok)res='lost'}
+ return res}
+async function bbLogLoad(){
+ if(!$('#bbl'))return;
+ try{BBLOG=await bbStore.list()}catch(x){$('#bbl').innerHTML='<p class="note">Kunde inte läsa jämförelsen: '+esc(x.code||x.message)+'</p>';return}
+ renderBBLog();
+ let ch=false;for(const e of BBLOG){if(e.status!=='open'||e.d>=TODAY)continue;const r=await bbSettle(e);if(r){e.status=r;ch=true;try{await bbStore.upd(e.id,{status:r})}catch(x){}}}
+ if(ch)renderBBLog()}
+function renderBBLog(){
+ const box=$('#bbl');if(!box)return;const L=(BBLOG||[]).slice().sort((a,b)=>(b.d+(b.t||'')).localeCompare(a.d+(a.t||''))||b.created-a.created);
+ if(!L.length){box.innerHTML='<p class="note">Inga sparade priser än. Skriv in bolagets odds vid ett förslag i jakten eller i kalkylatorn under Matchanalys och tryck Spara pris.</p>';return}
+ const ev=e=>e.p*e.odds-1,st=L.filter(e=>e.status==='won'||e.status==='lost'),pf=e=>e.status==='won'?e.odds-1:-1;
+ const grp=g=>{const A=L.filter(e=>!g||bbType(e)===g),S_=A.filter(e=>e.status==='won'||e.status==='lost'),w=S_.filter(e=>e.status==='won').length,pr=S_.reduce((a,e)=>a+pf(e),0);
+  return'<tr><td>'+(g||'<b>Alla</b>')+'</td><td>'+A.length+'</td><td class="'+(meanOf(A,ev)>=0?'won':'lost')+'">'+(A.length?(meanOf(A,ev)>0?'+':'')+f1(meanOf(A,ev)*100,1)+' %':'–')+'</td><td>'+(S_.length?w+' av '+S_.length+' <small class="note">(väntat '+f1(S_.reduce((a,e)=>a+e.p,0),1)+')</small>':'–')+'</td><td class="'+(pr>=0?'won':'lost')+'">'+(S_.length?(pr>0?'+':'')+f1(pr,2)+' <small class="note">('+(pr>0?'+':'')+f1(pr/S_.length*100,0)+' %)</small>':'–')+'</td></tr>'};
+ const types=['Bara matchben','Med målgörare','Med skottben','Med kortben'].filter(g=>L.some(e=>bbType(e)===g));
+ box.innerHTML='<div class="scroll"><table><thead><tr><th>Typ</th><th>Antal</th><th>Bolagets odds mot rättvist</th><th>Gick in</th><th>1 kr på alla</th></tr></thead><tbody>'+grp(null)+types.map(grp).join('')+'</tbody></table></div>'+
+  '<p class="note">Bolagets odds mot rättvist: snittet av bolagets odds jämfört med vårt rättvisa odds. Minus betyder att bolaget ger mindre än kombinationen är värd. Gick in jämförs med hur många vår modell väntade sig, så syns det om modellen träffar. 1 kr på alla visar hur det gått om man spelat varje kombination till bolagets odds.</p>'+
+  '<div class="scroll"><table class="stack"><thead><tr><th>Match</th><th>Kombination</th><th>Rättvist</th><th>'+esc(L[0].book||'Bolaget')+'</th><th>Värde</th><th>Utfall</th><th></th></tr></thead><tbody>'+
+  L.map(e=>{const v=ev(e);return'<tr><td><b>'+esc(e.h+' – '+e.a)+'</b><small class="note" style="display:block">'+esc(nice(e.d)+(e.t?' '+se(e.t):'')+' · '+(DB.lg[e.div]?.name||e.div))+'</small></td><td>'+e.legs.map(l=>esc(l.label)).join('<br>')+'</td><td>'+f1(1/e.p,2)+'</td><td>'+f1(e.odds,2)+'</td><td class="'+(v>=0.05?'won':v<0?'lost':'')+'">'+(v>0?'+':'')+f1(v*100,1)+' %</td><td class="'+(e.status==='won'?'won':e.status==='lost'?'lost':'')+'">'+({won:'Gick in',lost:'Föll',void:'Ogiltig',open:'Öppen'}[e.status]||e.status)+'</td><td><button class="ghost sm" data-bd="'+esc(e.id)+'" aria-label="Ta bort">×</button></td></tr>'}).join('')+'</tbody></table></div>';
+ box.onclick=async x=>{const b=x.target.closest('button[data-bd]');if(!b)return;if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Ta bort?';setTimeout(()=>{if(b.isConnected){b.dataset.arm='';b.textContent='×'}},3000);return}
+  try{await bbStore.del(b.dataset.bd)}catch(y){}BBLOG=BBLOG.filter(e=>e.id!==b.dataset.bd);renderBBLog()}}
 function huntBind(){
  const f=(id,key)=>$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;HUNT[key]=b.dataset.v;document.querySelectorAll(id+' button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
  f('#hunt-day','day');f('#hunt-scope','scope');$('#hunt-go').onclick=huntBB;
@@ -947,7 +994,7 @@ function renderBB(){
  box.innerHTML='<div class="skc" style="gap:8px;flex-wrap:wrap"><select id="bb-s" style="flex:1;min-width:220px"><option value="">Lägg till ett ben …</option>'+opts+'</select><button class="ghost" id="bb-c">Rensa</button></div>'+
   (legs?'<ol id="bb-l" style="padding-left:1.3em">'+legs+'</ol>':'<p class="note">Välj ben i listan. Du kan blanda matchspel och spelarspel.</p>')+
   (res?'<div class="sum"><div><span>Chans att alla går in</span><b>'+pc(res.p)+'</b></div><div><span>Rättvist odds</span><b>'+(res.p>0.0005?f1(1/res.p,2):'–')+'</b></div><div><span>Om benen vore oberoende</span><b>'+(res.naive>0.0005?f1(1/res.naive,2):'–')+'</b></div><div><span>Bolagets odds</span><input id="bb-o" inputmode="decimal" value="'+(bo?String(bo).replace('.',','):'')+'" style="max-width:110px"></div><div><span>Värde</span><b id="bb-v"></b></div></div>'+
-   '<button class="pri" id="bb-bet" style="margin-top:10px">+ Logga bet buildern</button><p class="note">Benen påverkar varandra. Ett mål av en spelare gör till exempel "laget vinner" troligare. Därför skiljer sig det rättvisa oddset från det oberoende. Spelbolag ger ofta odds nära det oberoende, eller lägre.</p>':'');
+   '<div class="skc" style="gap:8px;margin-top:10px"><button class="pri" id="bb-bet">+ Logga bet buildern</button><button class="ghost" id="bb-save">Spara pris</button><span class="note" id="bb-sv"></span></div><p class="note">Benen påverkar varandra. Ett mål av en spelare gör till exempel "laget vinner" troligare. Därför skiljer sig det rättvisa oddset från det oberoende. Spelbolagen räknar också med kopplingen men tar ofta stor marginal. Skriv in bolagets odds och tryck Spara pris, så rättas kombinationen efter matchen under Bet builders.</p>':'');
  const upd=()=>{const o=num($('#bb-o')?.value);const v=$('#bb-v');if(!v)return;if(o&&res?.p){const e=res.p*o-1;v.textContent=(e>0?'+':'')+f1(e*100,1)+' %';v.className=e>=0.05?'won':e<0?'lost':''}else v.textContent='–'};upd();
  $('#bb-s').onchange=e=>{const v=e.target.value;if(!v)return;const[t,...r]=v.split(':');
   if(t==='t'){const l=BBT.find(x=>x[0]===r[0]);BB.legs.push({m:r[0],label:l[1]})}else{const m=r.pop(),key=r.join(':'),p=BB.players.find(x=>x.key===key);BB.legs.push({p:key,m,label:p.name+' '+BBP.find(x=>x[0]===m)[1]})}
@@ -955,6 +1002,8 @@ function renderBB(){
  $('#bb-c').onclick=()=>{BB.legs=[];renderBB()};
  box.onclick=e=>{const x=e.target.closest('button[data-bbx]');if(x){BB.legs.splice(+x.dataset.bbx,1);renderBB()}};
  if($('#bb-o'))$('#bb-o').oninput=upd;
+ if($('#bb-save'))$('#bb-save').onclick=async()=>{const o=num($('#bb-o').value);if(!o||o<1.01){$('#bb-sv').textContent='Skriv bolagets odds först.';return}
+  const fx=curFx();await bbSave({d:fx?.d||TODAY,t:fx?.t||'',div:S.lg,h:S.h,a:S.a,legs:BB.legs.map(l=>({m:l.m,label:l.label,p:l.p||null})),p:res.p,naive:res.naive,odds:o,src:'kalk'});$('#bb-sv').textContent='Sparad i jämförelsen.'};
  if($('#bb-bet'))$('#bb-bet').onclick=()=>{const fx=curFx();openBet({mk:'CUST',div:S.lg,h:S.h,a:S.a,d:fx?.d||TODAY,odds:num($('#bb-o').value),p:res.p,label:'Bet builder '+S.h+' – '+S.a+': '+BB.legs.map(l=>l.label).join(' + ')})};
 }
 
@@ -1394,12 +1443,13 @@ function stkBind(){
 let FB=null,USER=null,BETS=[],BF='all',PEND=null;
 const LOCAL=()=>ST.get('vb.bets',[]);
 const clean=o=>JSON.parse(JSON.stringify(o));
-const store={
- async list(){if(USER){const{fs,db}=FB;const q=await fs.getDocs(fs.collection(db,'users',USER.uid,'bets'));return q.docs.map(d=>Object.assign({id:d.id},d.data()))}return LOCAL()},
- async add(b){b.created=Date.now();if(USER){const{fs,db}=FB;const r=await fs.addDoc(fs.collection(db,'users',USER.uid,'bets'),clean(b));return Object.assign({id:r.id},b)}const L=LOCAL();b.id='l'+b.created+Math.random().toString(36).slice(2,6);L.push(b);ST.set('vb.bets',L);return b},
- async upd(id,p){if(USER){const{fs,db}=FB;await fs.updateDoc(fs.doc(db,'users',USER.uid,'bets',id),clean(p));return}const L=LOCAL(),b=L.find(x=>x.id===id);if(b)Object.assign(b,p);ST.set('vb.bets',L)},
- async del(id){if(USER){const{fs,db}=FB;await fs.deleteDoc(fs.doc(db,'users',USER.uid,'bets',id));return}ST.set('vb.bets',LOCAL().filter(x=>x.id!==id))}
-};
+// Samma lagring för spelen och för bet builder-jämförelsen: på kontot om man är inloggad, annars i webbläsaren.
+const mkStore=(coll,lk)=>{const loc=()=>ST.get(lk,[]);return{
+ async list(){if(USER){const{fs,db}=FB;const q=await fs.getDocs(fs.collection(db,'users',USER.uid,coll));return q.docs.map(d=>Object.assign({id:d.id},d.data()))}return loc()},
+ async add(b){b.created=Date.now();if(USER){const{fs,db}=FB;const r=await fs.addDoc(fs.collection(db,'users',USER.uid,coll),clean(b));return Object.assign({id:r.id},b)}const L=loc();b.id='l'+b.created+Math.random().toString(36).slice(2,6);L.push(b);ST.set(lk,L);return b},
+ async upd(id,p){if(USER){const{fs,db}=FB;await fs.updateDoc(fs.doc(db,'users',USER.uid,coll,id),clean(p));return}const L=loc(),b=L.find(x=>x.id===id);if(b)Object.assign(b,p);ST.set(lk,L)},
+ async del(id){if(USER){const{fs,db}=FB;await fs.deleteDoc(fs.doc(db,'users',USER.uid,coll,id));return}ST.set(lk,loc().filter(x=>x.id!==id))}}};
+const store=mkStore('bets','vb.bets'),bbStore=mkStore('bblog','vb.bblog');
 const AUTHERR={'auth/invalid-credential':'Fel e-post eller lösenord.','auth/wrong-password':'Fel e-post eller lösenord.','auth/user-not-found':'Fel e-post eller lösenord.','auth/email-already-in-use':'Det finns redan ett konto med den e-postadressen.','auth/weak-password':'Lösenordet måste ha minst 6 tecken.','auth/invalid-email':'Ogiltig e-postadress.','auth/missing-password':'Skriv ett lösenord.','auth/admin-restricted-operation':'Nya konton är avstängda.','auth/operation-not-allowed':'Inloggning med e-post är inte påslagen i Firebase.','auth/too-many-requests':'För många försök. Vänta en stund och försök igen.','auth/unauthorized-domain':'Den här adressen är inte godkänd i Firebase (Authorized domains).'};
 async function fbInit(){
  renderAuth();renderLb();
@@ -1407,7 +1457,7 @@ async function fbInit(){
  try{const v='10.12.2',u=n=>'https://www.gstatic.com/firebasejs/'+v+'/firebase-'+n+'.js';
   const[app,au,fs]=await Promise.all([import(u('app')),import(u('auth')),import(u('firestore'))]);
   const a=app.initializeApp(window.FB_CONFIG);FB={au,fs,auth:au.getAuth(a),db:fs.getFirestore(a)};
-  au.onAuthStateChanged(FB.auth,async x=>{USER=x;LB={me:null,list:[],k:LB.k,p:LB.p};renderAuth();await lbLoad();loadBets()});
+  au.onAuthStateChanged(FB.auth,async x=>{USER=x;LB={me:null,list:[],k:LB.k,p:LB.p};renderAuth();await lbLoad();loadBets();bbLogLoad()});
  }catch(e){$('#auth').innerHTML='<p class="note">Kunde inte ladda inloggningen. Spelen sparas i webbläsaren så länge.</p>';loadBets()}
 }
 function renderAuth(){
@@ -1608,7 +1658,7 @@ function go(v){if(location.hash!=='#'+v)location.hash=v;else show()}
 function show(){let v=(location.hash||'').slice(1);v=OLD[v]||v;if(!VIEWS.includes(v))v='oversikt';
  document.querySelectorAll('[data-view]').forEach(e=>{e.hidden=e.dataset.view!==v});
  document.querySelectorAll('#tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+v){a.setAttribute('aria-current','page');a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current')});
- window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest();if(v==='vardelista'){renderVL();renderShadow()}if(v==='lag')renderTeam();if(v==='profil')renderProfile();if(v==='topp')feedLoad()}
+ window.scrollTo(0,0);if(v==='spel')drawChart(BETS.filter(b=>b.status!=='open'));if(v==='oversikt')ovRest();if(v==='vardelista'){renderVL();renderShadow()}if(v==='lag')renderTeam();if(v==='profil')renderProfile();if(v==='topp')feedLoad();if(v==='builders')bbLogLoad()}
 function ovVal(){
  const L=DB.fx.filter(f=>!started(f)&&DB.lg[f.div]).sort((x,y)=>(x.d+x.t)<(y.d+y.t)?-1:1).slice(0,8);
  $('#ov-val').innerHTML=L.length?L.map((f,i)=>{const m=mktProb(f);return'<li><button data-i="'+i+'"><b>'+esc(f.h+' – '+f.a)+'</b><span class="tag">'+(m['1']!=null?pc(m['1'])+' · '+pc(m.X)+' · '+pc(m['2']):'')+'</span><small>'+esc(nice(f.d)+' '+se(f.t)+' · '+(DB.lg[f.div]?.name||f.div))+'</small></button></li>'}).join('')
