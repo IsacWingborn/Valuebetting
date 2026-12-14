@@ -669,13 +669,19 @@ const HMAP={'1':['1X2','Home',R3],X:['1X2','Draw',R3],'2':['1X2','Away',R3],O15:
 function hlOdds(){const O=OD[S.lg];if(!O)return null;const fx=curFx();let best=null;
  for(const e of Object.values(O)){if(fx&&e.d!==fx.d)continue;if(matchTeam(S.h,[e.h])&&matchTeam(S.a,[e.a])&&(!best||e.t>best.t))best=e}return best}
 let BEST={},HL=null;
+/* Oddsrörelse: chansen enligt marknaden nu jämfört med första ögonblicksbilden (natten). I fem säsonger
+   (41 830 matcher) gav utfall vars odds förlängts 5 % eller mer −4 till −6 % även till bästa odds vid
+   stängning, medan utfall vars odds kortats gick ungefär jämnt ut. Rörelsen fortsätter inte efter avspark. */
+function oddsMove(e,mk,v){const a=e?.o0?.[mk],b=e?.o?.[mk];if(!a||!b||!a[v]||!b[v])return null;const ks=Object.keys(b).filter(k=>a[k]);if(ks.length<2)return null;
+ const f0=devig(ks.map(k=>a[k][0])),f1_=devig(ks.map(k=>b[k][0])),i=ks.indexOf(v);return f1_[i]/f0[i]-1}
+const mvTag=m=>m==null||Math.abs(m)<0.02?'':' <small class="'+(m>0?'won':'lost')+'" title="Marknadens chans sedan natten">'+(m>0?'▲':'▼')+f1(Math.abs(m)*100,0)+' %</small>';
 function renderMk(){
  if(OD[S.lg]===undefined){loadOdds(S.lg).then(()=>renderMk())}
  const o=oddsFor(),fx=curFx();MKP=mktProb(fx);BEST={};HL=hlOdds();
  if(HL)for(const[id,[mk,v,all]]of Object.entries(HMAP)){const m=HL.o[mk];if(!m||!all.every(x=>m[x]))continue;
-  const q=devig(all.map(x=>m[x][0]));MKP[id]=q[all.indexOf(v)];BEST[id]={se:m[v][2],max:m[v][1],n:m[v][3]}}
+  const q=devig(all.map(x=>m[x][0]));MKP[id]=q[all.indexOf(v)];BEST[id]={se:m[v][2],max:m[v][1],n:m[v][3],mv:oddsMove(HL,mk,v)}}
  const rows=MK.map(([id,l,f,fk])=>{const p=f(P);if(p==null)return'';const def=o[id]??BEST[id]?.se??(fk&&fx?fx[fk]:null);const fp=fairP(id);
-  return'<tr><td>'+l+'</td><td>'+(MKP[id]!=null?pc(MKP[id]):'–')+'</td><td>'+pc(p)+'</td><td>'+(fp>0.005?f1(1/fp,2):'–')+(MKP[id]==null?' <span class="note">modell</span>':'')+'</td><td><input class="oin" id="o-'+id+'" data-id="'+id+'" inputmode="decimal" value="'+(def!=null?esc(String(def).replace('.',',')):'')+'" aria-label="Odds för '+l+'">'+(BEST[id]?'<small class="note" style="display:block">bäst '+f1(BEST[id].max,2)+' · '+BEST[id].n+' bolag</small>':'')+'</td><td id="v-'+id+'"></td><td><button class="ghost sm" data-bet="'+id+'">+ Spel</button></td></tr>'}).join('');
+  return'<tr><td>'+l+'</td><td>'+(MKP[id]!=null?pc(MKP[id]):'–')+mvTag(BEST[id]?.mv)+'</td><td>'+pc(p)+'</td><td>'+(fp>0.005?f1(1/fp,2):'–')+(MKP[id]==null?' <span class="note">modell</span>':'')+'</td><td><input class="oin" id="o-'+id+'" data-id="'+id+'" inputmode="decimal" value="'+(def!=null?esc(String(def).replace('.',',')):'')+'" aria-label="Odds för '+l+'">'+(BEST[id]?'<small class="note" style="display:block">bäst '+f1(BEST[id].max,2)+' · '+BEST[id].n+' bolag</small>':'')+'</td><td id="v-'+id+'"></td><td><button class="ghost sm" data-bet="'+id+'">+ Spel</button></td></tr>'}).join('');
  $('#mkn').textContent=HL?'Marknad = snittet av spelbolagens odds i Highlightly utan marginal (hämtat '+HL.t.replace('T',' ')+'). Ditt odds är förifyllt med bästa odds hos svenska bolag (Unibet, Betsson, LeoVegas, bet365, Bwin, 888sport, Interwetten) när de finns. Kortodds kommer oftast bara från ett bolag.':'';
  $('#mk').innerHTML='<thead><tr><th>Spel</th><th>Marknad</th><th>Modell</th><th>Rättvist odds</th><th>Ditt odds</th><th>Värde</th><th></th></tr></thead><tbody>'+rows+'</tbody>';
  MK.forEach(([id])=>val(id));
@@ -1022,10 +1028,10 @@ async function renderVL(){
    const fair=devig(keys.map(x=>vals[x][0]));
    keys.forEach((v,i)=>{const[avg,mx,se,n]=vals[v];if(!se)return;
     // Oddsjakt: svenskt bolag över marknadens rättvisa pris
-    if(VL.type!=='corn'&&n>=5&&se<=6){const ed=fair[i]*se-1;if(ed>=min)out.push({e,mid,H,A,mk,v,p:fair[i],odds:se,ed,src:'Oddsjakt',n})}
+    if(VL.type!=='corn'&&n>=5&&se<=6){const ed=fair[i]*se-1;if(ed>=min)out.push({e,mid,H,A,mk,v,p:fair[i],odds:se,ed,src:'Oddsjakt',n,mv:oddsMove(e,mk,v)})}
     // Hörnor: modellen mot bästa svenska odds
     if(VL.type!=='price'&&mk[0]==='C'&&/\.5$/.test(mk)&&TOPL.includes(e.code)&&Pm&&Pm.ct!=null&&n>=3){const line=+mk.slice(1),po=Pm.c(line);const p=v==='Over'?po:1-po;const ed=p*se-1;
-     if(ed>=min&&se<=4)out.push({e,mid,H,A,mk,v,p,odds:se,ed,src:'Hörnmodellen',n,mkt:fair[i]})}
+     if(ed>=min&&se<=4)out.push({e,mid,H,A,mk,v,p,odds:se,ed,src:'Hörnmodellen',n,mkt:fair[i],mv:oddsMove(e,mk,v)})}
    })}
  }
  out.sort((a,b)=>b.ed-a.ed);
@@ -1034,9 +1040,9 @@ async function renderVL(){
  VLS=best;const out2=best;
  box.innerHTML=out2.length?'<div class="scroll"><table class="stack"><thead><tr><th>Match</th><th>Spel</th><th>Odds (svenskt)</th><th>Rättvist</th><th>Värde</th><th>Källa</th><th></th></tr></thead><tbody>'+out2.slice(0,60).map((x,i)=>{
   const t=x.e.kick?new Date(x.e.kick).toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit'}):'';
-  return'<tr><td><b>'+esc(x.e.h+' – '+x.e.a)+'</b><small class="note" style="display:block">'+esc(nice(x.e.d)+' '+t+' · '+(DB.lg[x.e.code]?.name||x.e.code))+'</small></td><td>'+esc(mkLabel(x.mk,x.v))+'</td><td><b>'+f1(x.odds,2)+'</b></td><td>'+f1(1/x.p,2)+(x.mkt?' <small class="note">(marknad '+f1(1/x.mkt,2)+')</small>':'')+'</td><td class="won">+'+f1(x.ed*100,1)+' %</td><td>'+x.src+(x.src==='Hörnmodellen'&&!TOPL.includes(x.e.code)?'<small class="note" style="display:block">otestad liga</small>':'')+'</td><td><button class="ghost sm" data-vl="'+i+'">+ Spel</button></td></tr>'}).join('')+'</tbody></table></div>'
+  return'<tr><td><b>'+esc(x.e.h+' – '+x.e.a)+'</b><small class="note" style="display:block">'+esc(nice(x.e.d)+' '+t+' · '+(DB.lg[x.e.code]?.name||x.e.code))+'</small></td><td>'+esc(mkLabel(x.mk,x.v))+mvTag(x.mv)+(x.mv!=null&&x.mv<=-0.05?'<small class="flag">Oddset har gått ut sedan natten, sådana spel har gått sämre historiskt</small>':'')+'</td><td><b>'+f1(x.odds,2)+'</b></td><td>'+f1(1/x.p,2)+(x.mkt?' <small class="note">(marknad '+f1(1/x.mkt,2)+')</small>':'')+'</td><td class="won">+'+f1(x.ed*100,1)+' %</td><td>'+x.src+(x.src==='Hörnmodellen'&&!TOPL.includes(x.e.code)?'<small class="note" style="display:block">otestad liga</small>':'')+'</td><td><button class="ghost sm" data-vl="'+i+'">+ Spel</button></td></tr>'}).join('')+'</tbody></table></div>'
   :'<p class="note">Inga spel med minst '+Math.round(min*100)+' % värde just nu. Nya odds kommer varje natt och en timme före avspark.</p>';
- $('#vl-note').textContent='Listan visar bästa spelet per match. Hörntips visas bara för de fem stora ligorna: där slog hörnmodellen spelbolagen på 152 matcher, men det är inte säkerställt. I övriga 17 ligor var modellen lika bra som spelbolagen (475 matcher), och då är skillnaderna mot oddsen mest slump. Oddsjakt jämför bästa svenska odds (Unibet, Betsson, LeoVegas, bet365, Bwin, 888sport, Interwetten) med snittet av alla bolag utan marginal. Kolla alltid oddset hos bolaget innan du spelar, det kan ha ändrats.';
+ $('#vl-note').textContent='Listan visar bästa spelet per match. Hörntips visas bara för de fem stora ligorna: där slog hörnmodellen spelbolagen på 152 matcher, men det är inte säkerställt. I övriga 17 ligor var modellen lika bra som spelbolagen (475 matcher), och då är skillnaderna mot oddsen mest slump. Oddsjakt jämför bästa svenska odds (Unibet, Betsson, LeoVegas, bet365, Bwin, 888sport, Interwetten) med snittet av alla bolag utan marginal. Pilarna visar hur marknadens chans har rört sig sedan natten (▲ = oddset har kortats). Utfall vars odds gått ut 5 % eller mer har historiskt gått 4–6 % sämre, även till bästa odds. Kolla alltid oddset hos bolaget innan du spelar, det kan ha ändrats.';
 }
 let VLS=[];
 function vlBind(){
@@ -1146,7 +1152,9 @@ async function renderPl(){
   let fTeam=1,tnote='';
   if(L){const val=p=>p.r.sot*p.startMin/90,typ=[...D.P].sort((a,b)=>b.reg-a.reg||b.min-a.min).slice(0,11),inn=D.P.filter(p=>status(p)==='start');
    const now=inn.reduce((s,p)=>s+val(p),0)+Math.max(0,11-inn.length)*LG.avg('M','sot')*0.8,was=typ.reduce((s,p)=>s+val(p),0);
-   fTeam=was?clamp(Math.sqrt(now/was),0.85,1.12):1;tnote='Startelvan är släppt'+(L.form?' ('+esc(L.form)+')':'')+'. Anfallskraft jämfört med ordinarie elva: '+(fTeam>=1?'+':'')+f1((fTeam-1)*100,0)+' %.'}
+   // Elvans styrka skalar inte längre spelarnas skott: i bakåttestet (3 263 lagmatcher) gjorde svagare
+   // elvor lika många skott på mål och mål som ordinarie, så det fångas av spelarnas egna siffror.
+   fTeam=1;tnote='Startelvan är släppt'+(L.form?' ('+esc(L.form)+')':'')+'. Skottstyrka jämfört med ordinarie elva: '+(now>=was?'+':'')+f1((was?now/was-1:0)*100,0)+' %.'}
   const miss=D.P.filter(p=>p.reg>=0.6&&(L?status(p)!=='start':!p.playedLast)).map(p=>p.name);
   const txg=D.T.nw?D.T.xgF/D.T.nw:null,tg=D.T.n?D.T.gF/D.T.n:null,games=M.filter(m=>m.h===team||m.a===team).length,full=D.T.n>=games;
   const rows=D.P.filter(p=>p.pos!=='G'&&(L?status(p)!=='ute':p.reg>0)).map(p=>{

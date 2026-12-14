@@ -280,6 +280,15 @@ def parse_odds(j):
     return out
 
 
+def keep_first(old, new):
+    """Behåller den första ögonblicksbilden av oddsen (o0, t0) när nya odds skrivs över,
+    så att sidan kan visa hur oddsen rört sig fram till avspark."""
+    if old and old.get("o"):
+        new["o0"] = old.get("o0") or old["o"]
+        new["t0"] = old.get("t0") or old.get("t", "")
+    return new
+
+
 def write_upcoming(state, today):
     """Samlar odds för dagens och kommande matcher i alla ligor i en liten fil för värdelistan."""
     out = {}
@@ -451,8 +460,9 @@ def lineups():
                 # Oddsen strax före avspark ligger nära stängningsoddsen.
                 o = parse_odds(api("/odds", matchId=mid))
                 if o:
-                    OD.setdefault(u["code"], load(f"odds-{u['code']}.json", {}))[mid] = {
-                        "d": u["kick"][:10], "h": u["h"], "a": u["a"], "t": now.strftime("%Y-%m-%dT%H:%M"), "o": o}
+                    OD.setdefault(u["code"], load(f"odds-{u['code']}.json", {}))
+                    OD[u["code"]][mid] = keep_first(OD[u["code"]].get(mid), {
+                        "d": u["kick"][:10], "h": u["h"], "a": u["a"], "t": now.strftime("%Y-%m-%dT%H:%M"), "o": o})
     except OutOfBudget:
         log.append("Dagens anropskvot är slut.")
     except RuntimeError as e:
@@ -657,8 +667,8 @@ def main():
                 else:
                     o = parse_odds(api("/odds", matchId=mid))
                     if o:
-                        odds[code][mid] = {"d": d, "h": e[2] if len(e) > 2 else "", "a": e[3] if len(e) > 3 else "",
-                                           "t": now.strftime("%Y-%m-%dT%H:%M"), "o": o}
+                        odds[code][mid] = keep_first(odds[code].get(mid), {"d": d, "h": e[2] if len(e) > 2 else "", "a": e[3] if len(e) > 3 else "",
+                                                                          "t": now.strftime("%Y-%m-%dT%H:%M"), "o": o})
                     if pri != 1 and mid not in L["odds_done"]:
                         L["odds_done"].append(mid)  # spelade matcher hämtas bara en gång
             except RuntimeError as ex:
