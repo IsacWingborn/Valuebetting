@@ -1,9 +1,10 @@
 name: Spelarodds (SportsGameOdds)
 
+# Avstängd tills vidare (kontot avslutat 14 dec). Slå på igen genom att lägga tillbaka schemat:
+#   schedule:
+#     - cron: "41 8 * * *"
+#     - cron: "41 15 * * *"
 on:
-  schedule:
-    - cron: "41 8 * * *"
-    - cron: "41 15 * * *"
   workflow_dispatch:
     inputs:
       mode:
