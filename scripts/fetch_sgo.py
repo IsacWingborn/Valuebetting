@@ -11,6 +11,7 @@ import datetime as dt, json, os, sys, time, urllib.parse, urllib.request
 
 KEY = os.environ.get("SPORTSGAMEODDS_KEY", "")
 BASE = "https://api.sportsgameodds.com/v2"
+# Gratisnivån har bara Champions League; övriga kräver Rookie-planen.
 LEAGUES = {"EPL": "E0", "LA_LIGA": "SP1", "IT_SERIE_A": "I1", "BUNDESLIGA": "D1", "FR_LIGUE_1": "F1",
            "UEFA_CHAMPIONS_LEAGUE": "CL", "UEFA_EUROPA_LEAGUE": "EL"}
 BOOKS = ["unibet", "pinnacle", "betsson", "leovegas", "bet365", "williamhill", "betfairexchange"]
@@ -48,7 +49,7 @@ def dec(o):
 
 
 def probe():
-    j, h = get("/events", leagueID="EPL", oddsAvailable="true", limit=2)
+    j, h = get("/events", leagueID=os.environ.get("SGO_LEAGUE") or "UEFA_CHAMPIONS_LEAGUE", oddsAvailable="true", limit=2)
     print("NYCKLAR", list(j.keys()), "nextCursor" in j, {k: v for k, v in h.items() if "limit" in k.lower() or "rate" in k.lower()})
     for e in (j.get("data") or [])[:2]:
         print("EVENT-NYCKLAR", list(e.keys()))
