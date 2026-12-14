@@ -333,6 +333,15 @@ th{font-weight:600;color:var(--mut);font-size:14px}
    <button class="ghost" id="sk-clear">Töm kupongen</button>
   </div>
   <p class="note">Siffran under strecket är chansen minus strecket i procentenheter. Plus betyder understreckat. Värdeindex jämför ditt system med en genomsnittlig spelare: över 1 betyder att dina rader i snitt ger högre utdelning än folkets när de går in. "Mest värde" väljer tecken efter chans delat med streck och kan bli skrälligt.</p>
+  <h2 style="margin-top:28px">Värdeoptimerade rader</h2>
+  <p class="lead">På Stryktipset spelar du mot de andra spelarna, inte mot ett spelbolag. Vinsten delas på alla med samma antal rätt, så en rad som få andra har är värd mer när den går in. Sidan går igenom alla 1 594 323 möjliga rader och räknar för varje rad ut väntad utdelning på 13 och 12 rätt: chansen enligt oddsen, delat med hur många andra som väntas ha samma rad enligt strecken. Sedan väljer den de rader som ger mest tillbaka per krona.</p>
+  <div class="skc">
+   <label>Antal rader<input id="ev-n" inputmode="numeric" value="200" style="width:110px"></label>
+   <label>Omsättning (kr)<input id="ev-t" inputmode="numeric" value="50000000" style="width:150px"></label>
+   <label>Jackpot på 13 rätt (kr)<input id="ev-j" inputmode="numeric" value="0" style="width:130px"></label>
+   <button class="pri" id="ev-go">Räkna fram raderna</button>
+  </div>
+  <div id="ev-out"><p class="note">Kräver alla 13 matcher med odds och streck. Omsättningen syns hos Svenska Spel och brukar vara 40–70 miljoner en vanlig lördag. Fyll i strecken så nära spelstopp som möjligt, de ändrar sig under veckan.</p></div>
  </div>
 </section>
 
@@ -1392,6 +1401,49 @@ function suggest(){
  rows.forEach((r,i)=>{const c=best.ch[i];r.pick=c===2?'1X2':c===1?W[i].o2:W[i].o1});
  stkSave();renderStk();
 }
+/* ---------- Värdeoptimerade rader (poolspel) ----------
+   Stryktipset betalar tillbaka 65 % av omsättningen. Av vinstmedlen går 40 % till 13 rätt och 15 % till 12 rätt
+   (10 och 11 rätt får 37 %, garantifonden 8 %). För varje möjlig rad räknas väntad utdelning:
+   13 rätt: P(raden) · pott13 / (omsättning · folkets andel av raden + 1)
+   12 rätt: summan över de 26 utfall där raden har exakt 12 rätt, med antalet andra 12-rättsrader
+   = omsättning · S(utfall) · Σ (1 − s)/s. Strecken antas oberoende mellan matcherna. */
+let EVR=null;
+function evRun(){
+ const out=$('#ev-out'),rows=STK.rows;
+ if(rows.length!==13){out.innerHTML='<p class="note">Lägg in alla 13 matcher först ('+rows.length+' av 13).</p>';return}
+ const P=[],Sg=[],U=[];
+ for(const r of rows){const p=rowProb(r),st=rowStreck(r);if(!p||!st){out.innerHTML='<p class="note">Odds eller streck saknas för '+esc(r.h+' – '+r.a)+'.</p>';return}
+  const ts=SG.reduce((a,k)=>a+Math.max(st[k],0.5),0);const sv=SG.map(k=>Math.max(st[k],0.5)/ts);P.push(SG.map(k=>p[k]));Sg.push(sv);U.push(sv.map(x=>(1-x)/x))}
+ const N=Math.max(1,Math.min(10000,Math.round(num($('#ev-n').value)||200))),T=Math.max(1e5,num(String($('#ev-t').value).replace(/\s/g,''))||5e7),J=Math.max(0,num(String($('#ev-j').value).replace(/\s/g,''))||0);
+ const pool13=0.65*0.40*T+J,pool12=0.65*0.15*T,n=13,tot=3**13,ev=new Float32Array(tot),pr=new Float32Array(tot);
+ const d=new Int8Array(n),PP=new Float64Array(n+1),SS=new Float64Array(n+1),UU=new Float64Array(n+1);PP[0]=1;SS[0]=1;UU[0]=0;
+ const fill=k=>{for(let i=k;i<n;i++){PP[i+1]=PP[i]*P[i][d[i]];SS[i+1]=SS[i]*Sg[i][d[i]];UU[i+1]=UU[i]+U[i][d[i]]}};fill(0);
+ for(let idx=0;idx<tot;idx++){
+  const p=PP[n],sc=SS[n],u=UU[n];let e=p*pool13/(T*sc+1);
+  for(let j=0;j<n;j++){const rj=d[j],pj=P[j][rj],sj=Sg[j][rj],uj=U[j][rj];
+   for(let a=0;a<3;a++){if(a===rj)continue;const po=p*P[j][a]/pj,so=sc*Sg[j][a]/sj,uo=u-uj+U[j][a];e+=po*pool12/(T*so*uo+1)}}
+  ev[idx]=e;pr[idx]=p;
+  if(idx===tot-1)break;let k=n-1;while(d[k]===2){d[k]=0;k--}d[k]++;fill(k)}
+ const srt=ev.slice().sort(),thr=srt[tot-N];const pick=[];
+ for(let i=0;i<tot&&pick.length<N;i++)if(ev[i]>thr)pick.push(i);
+ for(let i=0;i<tot&&pick.length<N;i++)if(ev[i]===thr)pick.push(i);
+ pick.sort((a,b)=>ev[b]-ev[a]);
+ const dig=i=>{const r=new Array(n);for(let k=n-1;k>=0;k--){r[k]=i%3;i=(i-r[k])/3}return r};
+ const L=pick.map(i=>{const g=dig(i);let sc=1;g.forEach((c,k)=>sc*=Sg[k][c]);return{g,ev:ev[i],p:pr[i],crowd:T*sc}});
+ const evSum=L.reduce((a,x)=>a+x.ev,0),p13=L.reduce((a,x)=>a+x.p,0),avg=0.65*0.55+J/T;
+ EVR={L,N,T,rows:rows.map(r=>r.h+' – '+r.a)};
+ const share=rows.map((r,k)=>SG.map((x,c)=>L.filter(l=>l.g[k]===c).length/L.length));
+ out.innerHTML='<div class="sum">'+[['Rader',N+' ('+N+' kr)'],['Tillbaka på 13 + 12 rätt',f1(evSum/N,2)+' kr per krona'],['Snittspelaren får',f1(avg,2)+' kr per krona'],['Chans till 13 rätt',p13<0.001?'1 på '+Math.round(1/p13).toLocaleString('sv-SE'):f1(p13*100,2)+' %']].map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</div>'+
+  '<p class="note">'+(evSum/N>avg?'Raderna ger i snitt <b>'+f1((evSum/N/avg-1)*100,0)+' % mer</b> än snittspelaren på 13 och 12 rätt.':'Raderna ger inte mer än snittspelaren den här omgången. Folket har streckat ungefär som oddsen.')+' Till det kommer 10 och 11 rätt, cirka 0,24 kr per krona för en vanlig rad. Hela återbetalningen blir alltså ungefär '+f1(evSum/N+0.24,2)+' kr per krona, där 1,00 betyder att man går jämnt ut i längden. Utdelningen varierar enormt mellan omgångarna, så en fördel syns först efter många omgångar.</p>'+
+  '<h3>Tecken i raderna per match</h3><div class="scroll"><table><thead><tr><th>#</th><th>Match</th><th>1</th><th>X</th><th>2</th></tr></thead><tbody>'+rows.map((r,k)=>'<tr><td>'+(k+1)+'</td><td>'+esc(r.h+' – '+r.a)+'</td>'+share[k].map((v,c)=>'<td'+(v>0.5?' class="won"':'')+'>'+Math.round(v*100)+' %<small class="note" style="display:block">'+Math.round(P[k][c]*100)+' / '+Math.round(Sg[k][c]*100)+'</small></td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
+  '<p class="note">Under procenten: chans enligt oddsen / streck i procent.</p>'+
+  '<h3>Bästa raderna</h3><div class="scroll"><table><thead><tr><th>Rad</th><th>Chans 13 rätt</th><th>Andra med raden</th><th>Väntat tillbaka</th></tr></thead><tbody>'+L.slice(0,15).map(l=>'<tr><td style="font-family:ui-monospace,monospace;letter-spacing:1px">'+l.g.map(c=>SG[c]).join('')+'</td><td>1 på '+Math.round(1/l.p).toLocaleString('sv-SE')+'</td><td>'+(l.crowd<1?f1(l.crowd,2):Math.round(l.crowd).toLocaleString('sv-SE'))+'</td><td>'+f1(l.ev,2)+' kr</td></tr>').join('')+'</tbody></table></div>'+
+  '<div class="skc" style="margin-top:10px"><button class="pri" id="ev-dl">Ladda ned raderna som fil</button><button class="ghost" id="ev-cp">Kopiera raderna</button></div>'+
+  '<p class="note">Filen har en rad per spelrad i formatet E,1,X,2,… och kan lämnas in under Externa systemspel hos Svenska Spel. Kontrollera formatet på uppladdningssidan första gången.</p>';
+ const txt=()=>EVR.L.map(l=>'E,'+l.g.map(c=>SG[c]).join(',')).join('\n')+'\n';
+ $('#ev-dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt()],{type:'text/plain'}));a.download='stryktipset-rader.txt';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
+ $('#ev-cp').onclick=async e=>{try{await navigator.clipboard.writeText(txt());e.target.textContent='Kopierat!'}catch(x){e.target.textContent='Kunde inte kopiera'}setTimeout(()=>e.target.textContent='Kopiera raderna',2000)};
+}
 function stkSummary(){
  const rows=STK.rows;let R=1,cov=1,vi=1,viOk=true,dec=0,right=0;const all=rows.length>0&&rows.every(r=>r.pick);
  rows.forEach(r=>{const p=rowProb(r),s=rowStreck(r),k=r.pick||'',res=rowResult(r);R*=k.length||1;
@@ -1433,6 +1485,7 @@ function stkBind(){
  $('#sk-src').onchange=e=>{STK.src=e.target.value;stkSave();renderStk()};
  $('#sk-strat').onchange=e=>{STK.strat=e.target.value;stkSave()};
  $('#sk-sug').onclick=suggest;
+ $('#ev-go').onclick=()=>{$('#ev-out').innerHTML='<p class="note">Räknar igenom 1,6 miljoner rader …</p>';setTimeout(evRun,30)};
  $('#sk-clear').onclick=e=>{if(!clrArm){clrArm=true;e.target.textContent='Klicka igen för att tömma';setTimeout(()=>{clrArm=false;e.target.textContent='Töm kupongen'},3000);return}STK.rows=[];clrArm=false;e.target.textContent='Töm kupongen';stkSave();renderStk()};
  $('#sk-copy').onclick=async e=>{const t=STK.rows.map((r,i)=>(i+1)+'. '+r.h+' – '+r.a+': '+(r.pick||'?')).join('\n');try{await navigator.clipboard.writeText(t);e.target.textContent='Kopierat!'}catch(x){e.target.textContent='Kunde inte kopiera'}setTimeout(()=>e.target.textContent='Kopiera raden',2000)};
  $('#sk-bet').onclick=()=>{const{R,all}=stkSummary();if(!all){$('#sk-msg').textContent='Välj tecken för alla matcher först.';return}const d=STK.rows.map(r=>r.d).sort()[0]||TODAY;
