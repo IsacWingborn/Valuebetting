@@ -103,6 +103,7 @@ th{font-weight:600;color:var(--mut);font-size:14px}
   <div class="skc" style="gap:8px;flex-wrap:wrap;margin-bottom:14px">
    <div class="flt" id="hunt-day"><button data-v="1" aria-pressed="true">I dag och i morgon</button><button data-v="3" aria-pressed="false">3 dagar</button></div>
    <div class="flt" id="hunt-scope"><button data-v="top" aria-pressed="true">Toppligor och Europa</button><button data-v="all" aria-pressed="false">Alla ligor</button></div>
+   <div class="flt" id="hunt-only"><button data-v="" aria-pressed="true">Alla kombinationer</button><button data-v="ts" aria-pressed="false">Med lagens skott</button></div>
    <button class="pri" id="hunt-go">Leta bet builders</button>
   </div>
   <p class="note" id="hunt-i">Tryck på knappen. Det tar några sekunder per match. Bäst efter att startelvorna släppts, ungefär en timme före avspark.</p>
@@ -853,9 +854,34 @@ function scoreCdf(Rx=R){const a=pmf(Rx.lh,10),b=pmf(Rx.la,10),r=Rx.rho||0,cells=
 const BBT=[['1','1 · hemmaseger'],['X','X · oavgjort'],['2','2 · bortaseger'],['1X','1X'],['X2','X2'],['O15','Över 1,5 mål'],['O25','Över 2,5 mål'],['U25','Under 2,5 mål'],['O35','Över 3,5 mål'],['BT','Båda lagen gör mål'],['NBT','Båda gör inte mål'],
  ['C75','Över 7,5 hörnor'],['C85','Över 8,5 hörnor'],['C95','Över 9,5 hörnor'],['C105','Över 10,5 hörnor'],['C115','Över 11,5 hörnor'],['U95C','Under 9,5 hörnor'],['K25','Över 2,5 kort'],['K35','Över 3,5 kort'],['K45','Över 4,5 kort'],['K55','Över 5,5 kort'],['U45K','Under 4,5 kort']];
 const BBP=[['goal','gör mål'],['sot1','1+ skott på mål'],['sot2','2+ skott på mål'],['sh2','2+ skott'],['card','får kort']];
-function bbTeamOk(id,s){const g=s.h+s.a,c=s.c,k=s.k;switch(id){case'1':return s.h>s.a;case'X':return s.h===s.a;case'2':return s.h<s.a;case'1X':return s.h>=s.a;case'X2':return s.h<=s.a;
+function bbTeamOk(id,s){const g=s.h+s.a,c=s.c,k=s.k;
+ if(id[0]==='T'&&id[2]==='|'){const[t,sd,dir,ln]=id.split('|'),v=s[(t==='TS'?'sh':'st')+sd];return v==null?null:dir==='o'?v>+ln:v<+ln}
+ switch(id){case'1':return s.h>s.a;case'X':return s.h===s.a;case'2':return s.h<s.a;case'1X':return s.h>=s.a;case'X2':return s.h<=s.a;
  case'O15':return g>1;case'O25':return g>2;case'U25':return g<3;case'O35':return g>3;case'BT':return s.h>0&&s.a>0;case'NBT':return!(s.h>0&&s.a>0);case'U95C':return c<10;case'U45K':return k<5}
  if(id[0]==='C')return c>+id.slice(1)/10;if(id[0]==='K')return k>+id.slice(1)/10;return false}
+/* Lagens skott. Väntat antal = ligans snitt (hemma/borta) × lagets skott i förhållande till snittet ×
+   motståndarens insläppta skott, krympt mot snittet. I simuleringen får lagen en gemensam "matchbild":
+   två normalfördelade tal med korrelation −0,65 som skalar skotten (spridning 0,20), plus en svag koppling till
+   lagets mål. Kalibrerat på 29 487 matcher: efter lagens väntade skott är korrelationen mellan lagens skott
+   −0,20 och spridningen 1,6 gånger medel. "Hemmalaget över sitt väntade + bortalaget under" går därför in
+   13 % oftare än om lagen vore oberoende. Skott på mål dras ur skotten (minst lika många som målen). */
+const TS_RHO=-0.65,TS_SIG=0.20;
+function teamShots(code,H,A){
+ const M=(DB.lg[code]?.m||[]).filter(m=>m.hs!=null&&m.as!=null&&m.hst!=null&&m.ast!=null);if(M.length<30)return null;
+ const mh=meanOf(M,m=>m.hs),ma=meanOf(M,m=>m.as),th=meanOf(M,m=>m.hst),ta=meanOf(M,m=>m.ast),k=6;
+ const rate=(team,f)=>{let a=0,n=0;for(const m of M){if(m.h===team){a+=f(m,'h');n++}else if(m.a===team){a+=f(m,'a');n++}}return(a+k)/(n+k)};
+ const att=(t,x,y)=>rate(t,(m,v)=>v==='h'?m[x]/y.h:m[x==='hs'?'as':'ast']/y.a),con=(t,x,y)=>rate(t,(m,v)=>v==='h'?m[x==='hs'?'as':'ast']/y.a:m[x]/y.h);
+ const ys={h:mh,a:ma},yt={h:th,a:ta};
+ const eh=mh*att(H,'hs',ys)*con(A,'hs',ys),ea=ma*att(A,'hs',ys)*con(H,'hs',ys);
+ const sh=th*att(H,'hst',yt)*con(A,'hst',yt),sa=ta*att(A,'hst',yt)*con(H,'hst',yt);
+ return{sh:[eh,ea],st:[Math.min(sh,eh*0.6),Math.min(sa,ea*0.6)]}}
+function tsOpts(code,H,A){
+ const E=teamShots(code,H,A);if(!E)return[];const o=[];
+ for(const[t,lab,ix]of[['TS','skott','sh'],['TT','skott på mål','st']])for(const[sd,nm,i]of[['h',H,0],['a',A,1]]){const c=Math.round(E[ix][i]),w=t==='TS'?2:1;
+  for(let l=Math.max(0,c-w)-0.5;l<=c+w+0.5;l++){const ln=String(l).replace('.',',');o.push([t+'|'+sd+'|o|'+l,nm+' över '+ln+' '+lab]);o.push([t+'|'+sd+'|u|'+l,nm+' under '+ln+' '+lab])}}
+ return o}
+const tsGroup=(code,H,A)=>{const o=tsOpts(code,H,A);return o.length?'<optgroup label="Skott för lagen">'+o.map(([id,l])=>'<option value="t:'+esc(id)+'">'+esc(l)+'</option>').join('')+'</optgroup>':''};
+const legLabel=id=>BBT.find(x=>x[0]===id)?.[1];
 /* Simulerar matchen N gånger och returnerar för varje ben en lista med 1/0 per simulering.
    Används både av bet builder-kalkylatorn och av jakten. Kräver att R, P och KMKT gäller för matchen. */
 function simTable(N,L,players,Rx=R){
@@ -872,9 +898,13 @@ function simTable(N,L,players,Rx=R){
   const f=oth>0?Math.max(0,Math.min(1,(0.97-inL)/oth)):1;let t=0;
   CUM[side]=ps.map(p=>t+=usedKeys.has(p.key)?sh(p):sh(p)*(p.w??1)*f)}
  const T=L.map(()=>new Uint8Array(N));
+ const needTS=L.some(l=>!l.p&&/^T[ST]\|/.test(l.m)),TSE=needTS?teamShots(S.lg,S.h,S.a):null;
  for(let n=0;n<N;n++){
   const u=Math.random();let lo=0,hi=cdf.length-1;while(lo<hi){const m=(lo+hi)>>1;if(cdf[m][0]<u)lo=m+1;else hi=m}
   const s={h:cdf[lo][1],a:cdf[lo][2]};
+  const z1=gauss(),z2=TS_RHO*z1+Math.sqrt(1-TS_RHO*TS_RHO)*gauss(),vol={h:Math.exp(TS_SIG*z1-TS_SIG*TS_SIG/2),a:Math.exp(TS_SIG*z2-TS_SIG*TS_SIG/2)};
+  if(TSE)for(const[sd,i]of[['h',0],['a',1]]){const m=Math.pow((s[sd]+1)/((lg[sd]||1)+1),0.15),sh=rpois(TSE.sh[i]*vol[sd]*m),q=Math.min(0.9,TSE.st[i]/TSE.sh[i]);
+   let st=0;for(let j=0;j<sh;j++)if(Math.random()<q)st++;s['sh'+sd]=Math.max(sh,s[sd]);s['st'+sd]=Math.max(st,s[sd])}
   s.c=ct!=null?rnb(ct,R.cd||1):0;
   const km=kmk*(Math.abs(s.h-s.a)>=2?0.88:1.04);s.k=kmk?rnb(km,R.kd||1):0;
   const ev={};
@@ -884,7 +914,7 @@ function simTable(N,L,players,Rx=R){
    const gi=new Map();for(let g=0;g<G;g++){const r=Math.random();const i=cum.findIndex(c=>r<c);if(i>=0)gi.set(ps[i].key,(gi.get(ps[i].key)||0)+1)}
    const m=Math.sqrt((G+1)/(lt+1));
    for(const p of ps){if(!usedKeys.has(p.key))continue;const g=gi.get(p.key)||0;
-    const sot=g+rpois(Math.max(0.01,p.lS-p.lG)*m),sh=sot+rnb(Math.max(0.01,p.lSh-p.lS)*m,1.3);
+    const v=vol[side],sot=g+rpois(Math.max(0.01,p.lS-p.lG)*m*v),sh=sot+rnb(Math.max(0.01,p.lSh-p.lS)*m*v,1.3);
     const card=Math.random()<1-Math.exp(-p.lC*(kmk?s.k/kmk:1));ev[p.key]={goal:g>0,sot1:sot>=1,sot2:sot>=2,sh2:sh>=2,card}}}
   for(let i=0;i<L.length;i++){const l=L[i];if(l.p?ev[l.p]?.[l.m]:bbTeamOk(l.m,s))T[i][n]=1}}
  return T}
@@ -899,7 +929,7 @@ function bbRun(N=20000){
    vore oberoende ("lyft"). Spelbolag som prissätter bet builders nära oberoende, eller med stor marginal,
    ger då för lågt odds just på de kombinationerna. Jämför alltid med bolagets pris: det ska vara minst det
    rättvisa oddset, helst högre. */
-let HUNT={day:'1',scope:'top',res:null,busy:false};
+let HUNT={day:'1',scope:'top',only:'',res:null,busy:false};
 const HUNT_TEAM=['1','2','1X','X2','O25','U25','BT','NBT','C95','U95C','K35','K45','U45K'];
 const PLAYERISH=new Set(['goal','sot1','sot2','sh2']);
 /* ---------- Kampanjodds ----------
@@ -946,10 +976,10 @@ function boRender(){
  sel.innerHTML='<option value="">Välj match …</option>'+F.map((f,i)=>'<option value="'+i+'"'+(BO.f&&f.div===BO.f.div&&f.h===BO.f.h&&f.a===BO.f.a?' selected':'')+'>'+esc(nice(f.d)+' '+se(f.t)+' · '+f.h+' – '+f.a)+'</option>').join('');
  sel.onchange=()=>boSetMatch(F[+sel.value]||null);
  const c=BO.ctx,pl=(c?.BBL||[]).slice().sort((a,b)=>(a.side+a.name).localeCompare(b.side+b.name,'sv'));
- $('#bo-s').innerHTML='<option value="">'+(c?'Lägg till ett ben …':'Välj match först')+'</option>'+(c?'<optgroup label="Matchen">'+BBT.map(([id,l])=>'<option value="t:'+id+'">'+esc(l)+'</option>').join('')+'</optgroup>'+
+ $('#bo-s').innerHTML='<option value="">'+(c?'Lägg till ett ben …':'Välj match först')+'</option>'+(c?'<optgroup label="Matchen">'+BBT.map(([id,l])=>'<option value="t:'+id+'">'+esc(l)+'</option>').join('')+'</optgroup>'+tsGroup(c.lg,c.h,c.a)+
   ['h','a'].map(sd=>'<optgroup label="'+esc(sd==='h'?c.h:c.a)+'">'+pl.filter(p=>p.side===sd).map(p=>BBP.map(([m,l])=>'<option value="p:'+esc(p.key)+':'+m+'">'+esc(p.name+' '+l)+'</option>').join('')).join('')+'</optgroup>').join(''):'');
  $('#bo-s').onchange=e=>{const v=e.target.value;if(!v)return;const[t,...r]=v.split(':');
-  if(t==='t'){const l=BBT.find(x=>x[0]===r[0]);BO.legs.push({m:r[0],label:l[1]})}else{const m=r.pop(),key=r.join(':'),p=c.BBL.find(x=>x.key===key);BO.legs.push({p:key,m,label:p.name+' '+BBP.find(x=>x[0]===m)[1]})}boRender()};
+  if(t==='t'){const lb=legLabel(r[0])||tsOpts(c.lg,c.h,c.a).find(x=>x[0]===r[0])?.[1];if(lb)BO.legs.push({m:r[0],label:lb})}else{const m=r.pop(),key=r.join(':'),p=c.BBL.find(x=>x.key===key);BO.legs.push({p:key,m,label:p.name+' '+BBP.find(x=>x[0]===m)[1]})}boRender()};
  $('#bo-l').innerHTML=BO.legs.map((l,i)=>'<li>'+esc(l.label)+' <button class="ghost sm" data-bol="'+i+'" aria-label="Ta bort">×</button></li>').join('');
  $('#bo-l').onclick=e=>{const b=e.target.closest('button[data-bol]');if(b){BO.legs.splice(+b.dataset.bol,1);boRender()}};
  boCalc()}
@@ -1002,6 +1032,8 @@ async function huntBB(){
     KMKT=cardMarket();
     const GL=goalLams(),Rm=withLams(R,GL),lu=findLU(f.h,f.a,f.d),C=plCompute(f.div,X,f.h,f.a,lu,GL);
     const legs=HUNT_TEAM.filter(id=>!(/^[CK]/.test(id)&&(id[0]==='C'?P.ct==null:P.kt==null))).map(id=>({m:id,label:BBT.find(x=>x[0]===id)[1]}));
+    {const E=teamShots(f.div,f.h,f.a);if(E)for(const[sd,nm,i]of[['h',f.h,0],['a',f.a,1]]){const l=Math.floor(E.sh[i])+0.5,ln=String(l).replace('.',',');
+     legs.push({m:'TS|'+sd+'|o|'+l,label:nm+' över '+ln+' skott'},{m:'TS|'+sd+'|u|'+l,label:nm+' under '+ln+' skott'})}}
     C.sides.forEach((sd,si)=>{if(!sd.tn)return;const key=r=>(si===0?'h':'a')+':'+(r.p.pid??r.p.name);
      const R0=sd.rows.filter(r=>lu?r.st==='start':r.p.rec5>=3);
      const top=(k,n)=>R0.slice().sort((a,b)=>b.pr[k]-a.pr[k]).slice(0,n);
@@ -1010,7 +1042,7 @@ async function huntBB(){
     const ok=i=>mg[i]>=0.15&&mg[i]<=0.9;
     // Spärra ben som säger nästan samma sak: samma spelares mål/skott, två linor för kort eller hörnor,
     // två resultatspel, över/under mål eller båda/inte båda gör mål.
-    const fam=l=>l.p?(PLAYERISH.has(l.m)?'P'+l.p:'K'+l.p):/^(1|2|1X|X2)$/.test(l.m)?'res':/^(O|U)25$/.test(l.m)?'g25':/BT$/.test(l.m)?'btts':/C\d|U\d+C/.test(l.m)?'corn':/K\d|U\d+K/.test(l.m)?'card':l.m;
+    const fam=l=>/^T[ST]\|/.test(l.m)?l.m.slice(0,4):l.p?(PLAYERISH.has(l.m)?'P'+l.p:'K'+l.p):/^(1|2|1X|X2)$/.test(l.m)?'res':/^(O|U)25$/.test(l.m)?'g25':/BT$/.test(l.m)?'btts':/C\d|U\d+C/.test(l.m)?'corn':/K\d|U\d+K/.test(l.m)?'card':l.m;
     const clash=(a,b)=>fam(a)===fam(b);
     const cand=[];const idx=legs.map((_,i)=>i).filter(ok);
     const eval_=ids=>{let c=0;const ts=ids.map(i=>T[i]);for(let n=0;n<N;n++){let k=1;for(const t of ts)if(!t[n]){k=0;break}c+=k}return c/N};
@@ -1018,7 +1050,12 @@ async function huntBB(){
      const pj=eval_([i,j]);if(pj<0.05)continue;const ind=mg[i]*mg[j];if(pj/Math.min(mg[i],mg[j])>0.9)continue;cand.push({ids:[i,j],p:pj,ind});
      for(let c=b+1;c<idx.length;c++){const k=idx[c];if(clash(legs[i],legs[k])||clash(legs[j],legs[k]))continue;const pk=eval_([i,j,k]);if(pk<1/15)continue;
       const ind3=ind*mg[k];if(pk/Math.min(pj,mg[k])>0.9||pk/Math.min(mg[i],mg[k])>0.9&&eval_([i,k])/Math.min(mg[i],mg[k])>0.9||eval_([j,k])/Math.min(mg[j],mg[k])>0.9)continue;cand.push({ids:[i,j,k],p:pk,ind:ind3})}}
-    cand.filter(c=>c.p<=0.5&&c.p/c.ind>=1.12).sort((x,y)=>y.p/y.ind-x.p/x.ind).slice(0,3).forEach(c=>out.push({f,legs:c.ids.map(i=>legs[i]),p:c.p,ind:c.ind,lift:c.p/c.ind,lu:!!lu}));
+    const best=cand.filter(c=>c.p<=0.5&&c.p/c.ind>=1.12).sort((x,y)=>y.p/y.ind-x.p/x.ind).slice(0,3);
+    // Kombinationer med lagens skott har mindre lyft (runt 10–15 %) men är dem spelbolag oftast räknar som
+    // oberoende. De två bästa per match tas alltid med, så att de syns under "Med lagens skott".
+    const isTS=c=>c.ids.some(i=>/^T[ST]\|/.test(legs[i].m));
+    best.push(...cand.filter(c=>isTS(c)&&!best.includes(c)&&c.p<=0.6&&c.p/c.ind>=1.05).sort((x,y)=>y.p/y.ind-x.p/x.ind).slice(0,2));
+    best.forEach(c=>out.push({f,legs:c.ids.map(i=>legs[i]),p:c.p,ind:c.ind,lift:c.p/c.ind,lu:!!lu}));
    }finally{S.lg=save.lg;S.h=save.h;S.a=save.a;R=save.R;P=save.P;MKP=save.MKP;KMKT=save.KMKT;HL=save.HL}
   }
   info.textContent='Simulerar … '+done+' av '+F.length+' matcher';await new Promise(r=>setTimeout(r,0));
@@ -1028,18 +1065,18 @@ async function huntBB(){
  }finally{HUNT.busy=false}
 }
 function renderHunt(){
- const box=$('#hunt'),R_=HUNT.res;if(!R_)return;
+ const box=$('#hunt');if(!HUNT.res)return;const R_=HUNT.only==='ts'?HUNT.res.filter(x=>x.legs.some(l=>/^T[ST]\|/.test(l.m))):HUNT.res;
  box.innerHTML=R_.length?'<div class="scroll"><table class="stack"><thead><tr><th>Match</th><th>Kombination</th><th>Rättvist odds</th><th>Om oberoende</th><th>Lyft</th><th></th></tr></thead><tbody>'+R_.slice(0,60).map((x,i)=>
   '<tr><td><b>'+esc(x.f.h+' – '+x.f.a)+'</b><small class="note" style="display:block">'+esc(nice(x.f.d)+' '+se(x.f.t)+' · '+(DB.lg[x.f.div]?.name||x.f.div))+(x.lu?' · startelvor klara':'')+'</small></td><td>'+x.legs.map(l=>esc(l.label)).join('<br>')+'</td><td><b>'+f1(1/x.p,2)+'</b></td><td>'+f1(1/x.ind,2)+'</td><td class="won">+'+f1((x.lift-1)*100,0)+' %</td><td><div class="skc" style="gap:6px;flex-wrap:wrap"><input data-ho="'+i+'" inputmode="decimal" placeholder="Bolagets odds" aria-label="Bolagets odds" style="width:110px"><button class="ghost sm" data-hs="'+i+'">Spara pris</button><button class="ghost sm" data-hb="'+i+'">+ Logga spel</button></div><small class="note" data-hv="'+i+'"></small></td></tr>').join('')+'</tbody></table></div>'
   :'<p class="note">Hittade inga kombinationer med tydlig koppling. Prova en längre period eller alla ligor.</p>';
- box.oninput=e=>{const i=e.target.dataset?.ho;if(i==null)return;const x=HUNT.res[+i],o=num(e.target.value),v=box.querySelector('[data-hv="'+i+'"]');
+ box.oninput=e=>{const i=e.target.dataset?.ho;if(i==null)return;const x=R_[+i],o=num(e.target.value),v=box.querySelector('[data-hv="'+i+'"]');
   if(o&&o>1){const ev=x.p*o-1;v.textContent='Värde '+(ev>0?'+':'')+f1(ev*100,1)+' %';v.className=ev>=0.05?'won':ev<0?'lost':'note'}else{v.textContent='';v.className='note'}};
  box.onclick=async e=>{const sv=e.target.closest('button[data-hs]');
-  if(sv){const i=+sv.dataset.hs,x=HUNT.res[i],o=num(box.querySelector('[data-ho="'+i+'"]').value),v=box.querySelector('[data-hv="'+i+'"]');
+  if(sv){const i=+sv.dataset.hs,x=R_[i],o=num(box.querySelector('[data-ho="'+i+'"]').value),v=box.querySelector('[data-hv="'+i+'"]');
    if(!o||o<1.01){v.textContent='Skriv bolagets odds först.';v.className='note';return}
    await bbSave({d:x.f.d,t:x.f.t||'',div:x.f.div,h:x.f.h,a:x.f.a,legs:x.legs.map(l=>({m:l.m,label:l.label,p:l.p||null})),p:x.p,naive:x.ind,odds:o,src:'jakt'});
    sv.textContent='Sparad';sv.disabled=true;return}
-  const b=e.target.closest('button[data-hb]');if(!b)return;const x=HUNT.res[+b.dataset.hb];
+  const b=e.target.closest('button[data-hb]');if(!b)return;const x=R_[+b.dataset.hb];
   openBet({mk:'CUST',div:x.f.div,h:x.f.h,a:x.f.a,d:x.f.d,p:x.p,label:'Bet builder '+x.f.h+' – '+x.f.a+': '+x.legs.map(l=>l.label).join(' + ')})};
 }
 /* ---------- Jämförelse med spelbolagets bet builder-odds ----------
@@ -1050,9 +1087,9 @@ async function bbSave(e){e.book=e.book||'Unibet';e.status='open';const r=await b
 const bbType=e=>{const ms=e.legs.filter(l=>l.p).map(l=>l.m);return ms.some(m=>m==='sh2'||m==='sot1'||m==='sot2')?'Med skottben':ms.includes('card')?'Med kortben':ms.includes('goal')?'Med målgörare':'Bara matchben'};
 async function bbSettle(e){
  const m=betMatch(e);if(!m||m.hg==null)return null;
- const s={h:m.hg,a:m.ag,c:add(m.hc,m.ac),k:add(add(m.hy,m.hr),add(m.ay,m.ar))};let res='won';
+ const s={h:m.hg,a:m.ag,c:add(m.hc,m.ac),k:add(add(m.hy,m.hr),add(m.ay,m.ar)),shh:m.hs,sha:m.as,sth:m.hst,sta:m.ast};let res='won';
  for(const l of e.legs){let ok;
-  if(!l.p){if((l.m[0]==='C'||l.m==='U95C')&&s.c==null||(l.m[0]==='K'||l.m==='U45K')&&s.k==null)return null;ok=bbTeamOk(l.m,s)}
+  if(!l.p){if((l.m[0]==='C'||l.m==='U95C')&&s.c==null||(l.m[0]==='K'||l.m==='U45K')&&s.k==null)return null;ok=bbTeamOk(l.m,s);if(ok==null)return null}
   else{const X=await loadRaw(e.div);if(!X)return null;const names=Object.keys(plLeague(X).team),tn=matchTeam(l.p[0]==='h'?e.h:e.a,names),pid=l.p.slice(2);
    const[y,mo,d]=e.d.split('-').map(Number),lim=ymd(new Date(y,mo-1,d+3));
    const rows=X.filter(r=>r.team===tn&&r.d>=e.d&&r.d<=lim);if(!rows.length)return null;
@@ -1081,12 +1118,12 @@ function renderBBLog(){
   try{await bbStore.del(b.dataset.bd)}catch(y){}BBLOG=BBLOG.filter(e=>e.id!==b.dataset.bd);renderBBLog()}}
 function huntBind(){
  const f=(id,key)=>$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;HUNT[key]=b.dataset.v;document.querySelectorAll(id+' button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
- f('#hunt-day','day');f('#hunt-scope','scope');$('#hunt-go').onclick=huntBB;
+ f('#hunt-day','day');f('#hunt-scope','scope');f('#hunt-only','only');$('#hunt-only').addEventListener('click',()=>renderHunt());$('#hunt-go').onclick=huntBB;
 }
 function renderBB(){
  const box=$('#bbx');if(!box||!R)return;
  const pls=BB.players.slice().sort((a,b)=>(a.side+a.name).localeCompare(b.side+b.name,'sv'));
- const opts='<optgroup label="Matchen">'+BBT.map(([id,l])=>'<option value="t:'+id+'">'+esc(l)+'</option>').join('')+'</optgroup>'+
+ const opts='<optgroup label="Matchen">'+BBT.map(([id,l])=>'<option value="t:'+id+'">'+esc(l)+'</option>').join('')+'</optgroup>'+tsGroup(S.lg,S.h,S.a)+
   ['h','a'].map(sd=>'<optgroup label="'+esc(sd==='h'?S.h:S.a)+'">'+pls.filter(p=>p.side===sd).map(p=>BBP.map(([m,l])=>'<option value="p:'+esc(p.key)+':'+m+'">'+esc(p.name+' '+l)+'</option>').join('')).join('')+'</optgroup>').join('');
  const res=bbRun();
  const legs=BB.legs.map((l,i)=>'<li>'+esc(l.label)+(res?' <span class="note">'+pc(res.marg[i])+'</span>':'')+' <button class="ghost sm" data-bbx="'+i+'" aria-label="Ta bort">×</button></li>').join('');
@@ -1097,7 +1134,7 @@ function renderBB(){
    '<div class="skc" style="gap:8px;margin-top:10px"><button class="pri" id="bb-bet">+ Logga bet buildern</button><button class="ghost" id="bb-save">Spara pris</button><span class="note" id="bb-sv"></span></div><p class="note">Benen påverkar varandra. Ett mål av en spelare gör till exempel "laget vinner" troligare. Därför skiljer sig det rättvisa oddset från det oberoende. Spelbolagen räknar också med kopplingen men tar ofta stor marginal. Skriv in bolagets odds och tryck Spara pris, så rättas kombinationen efter matchen under Bet builders.</p>':'');
  const upd=()=>{const o=num($('#bb-o')?.value);const v=$('#bb-v');if(!v)return;if(o&&res?.p){const e=res.p*o-1;v.textContent=(e>0?'+':'')+f1(e*100,1)+' %';v.className=e>=0.05?'won':e<0?'lost':''}else v.textContent='–'};upd();
  $('#bb-s').onchange=e=>{const v=e.target.value;if(!v)return;const[t,...r]=v.split(':');
-  if(t==='t'){const l=BBT.find(x=>x[0]===r[0]);BB.legs.push({m:r[0],label:l[1]})}else{const m=r.pop(),key=r.join(':'),p=BB.players.find(x=>x.key===key);BB.legs.push({p:key,m,label:p.name+' '+BBP.find(x=>x[0]===m)[1]})}
+  if(t==='t'){const lb=legLabel(r[0])||tsOpts(S.lg,S.h,S.a).find(x=>x[0]===r[0])?.[1];if(lb)BB.legs.push({m:r[0],label:lb})}else{const m=r.pop(),key=r.join(':'),p=BB.players.find(x=>x.key===key);BB.legs.push({p:key,m,label:p.name+' '+BBP.find(x=>x[0]===m)[1]})}
   renderBB()};
  $('#bb-c').onclick=()=>{BB.legs=[];renderBB()};
  box.onclick=e=>{const x=e.target.closest('button[data-bbx]');if(x){BB.legs.splice(+x.dataset.bbx,1);renderBB()}};
