@@ -1010,7 +1010,7 @@ async function renderVL(){
     // Oddsjakt: svenskt bolag över marknadens rättvisa pris
     if(VL.type!=='corn'&&n>=5&&se<=6){const ed=fair[i]*se-1;if(ed>=min)out.push({e,mid,H,A,mk,v,p:fair[i],odds:se,ed,src:'Oddsjakt',n})}
     // Hörnor: modellen mot bästa svenska odds
-    if(VL.type!=='price'&&mk[0]==='C'&&/\.5$/.test(mk)&&Pm&&Pm.ct!=null&&n>=3){const line=+mk.slice(1),po=Pm.c(line);const p=v==='Over'?po:1-po;const ed=p*se-1;
+    if(VL.type!=='price'&&mk[0]==='C'&&/\.5$/.test(mk)&&TOPL.includes(e.code)&&Pm&&Pm.ct!=null&&n>=3){const line=+mk.slice(1),po=Pm.c(line);const p=v==='Over'?po:1-po;const ed=p*se-1;
      if(ed>=min&&se<=4)out.push({e,mid,H,A,mk,v,p,odds:se,ed,src:'Hörnmodellen',n,mkt:fair[i]})}
    })}
  }
@@ -1022,7 +1022,7 @@ async function renderVL(){
   const t=x.e.kick?new Date(x.e.kick).toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit'}):'';
   return'<tr><td><b>'+esc(x.e.h+' – '+x.e.a)+'</b><small class="note" style="display:block">'+esc(nice(x.e.d)+' '+t+' · '+(DB.lg[x.e.code]?.name||x.e.code))+'</small></td><td>'+esc(mkLabel(x.mk,x.v))+'</td><td><b>'+f1(x.odds,2)+'</b></td><td>'+f1(1/x.p,2)+(x.mkt?' <small class="note">(marknad '+f1(1/x.mkt,2)+')</small>':'')+'</td><td class="won">+'+f1(x.ed*100,1)+' %</td><td>'+x.src+(x.src==='Hörnmodellen'&&!TOPL.includes(x.e.code)?'<small class="note" style="display:block">otestad liga</small>':'')+'</td><td><button class="ghost sm" data-vl="'+i+'">+ Spel</button></td></tr>'}).join('')+'</tbody></table></div>'
   :'<p class="note">Inga spel med minst '+Math.round(min*100)+' % värde just nu. Nya odds kommer varje natt och en timme före avspark.</p>';
- $('#vl-note').textContent='Listan visar bästa spelet per match. Rättvist odds för hörnor kommer från hörnmodellen. Den slog spelbolagen i ett första test på 152 matcher i de fem stora ligorna, men det är inte säkerställt än, och i övriga ligor är den inte testad mot odds alls. Oddsjakt jämför bästa svenska odds (Unibet, Betsson, LeoVegas, bet365, Bwin, 888sport, Interwetten) med snittet av alla bolag utan marginal. Kolla alltid oddset hos bolaget innan du spelar, det kan ha ändrats.';
+ $('#vl-note').textContent='Listan visar bästa spelet per match. Hörntips visas bara för de fem stora ligorna: där slog hörnmodellen spelbolagen på 152 matcher, men det är inte säkerställt. I övriga 17 ligor var modellen lika bra som spelbolagen (475 matcher), och då är skillnaderna mot oddsen mest slump. Oddsjakt jämför bästa svenska odds (Unibet, Betsson, LeoVegas, bet365, Bwin, 888sport, Interwetten) med snittet av alla bolag utan marginal. Kolla alltid oddset hos bolaget innan du spelar, det kan ha ändrats.';
 }
 let VLS=[];
 function vlBind(){
@@ -1079,12 +1079,15 @@ function plTeam(X,tn,LG){
   if(!(r.min>0))continue;p.apps++;p.min+=r.min;p.ms.add(r.m);if(!r.sub){p.starts++;p.smin+=r.min;p.st.add(r.m)}
   for(const k of PK){if(r[k]==null)continue;p.s[k]=(p.s[k]||0)+r[k];p.mm[k]=(p.mm[k]||0)+r.min}}
  // Förra säsongen (toppligorna) väger hälften så mycket som den här, oavsett vilket lag spelaren spelade i.
+ // Med förra säsongen räcker mildare krympning för kort (900 min): i bakåttestet fick modellens topp 10 %
+ // kort i 23 % av matcherna mot 20 % utan förra säsongen, och skott på mål blev också träffsäkrare.
+ const hasPrev=(X.prevRows||[]).length>0;
  const byPid={};for(const p of Object.values(P))if(p.pid!=null)byPid[p.pid]=p;
  for(const r of X.prevRows||[]){const p=byPid[r.pid];if(!p||!(r.min>0))continue;
   for(const k of PK){if(r[k]==null)continue;p.s[k]=(p.s[k]||0)+0.5*r[k];p.mm[k]=(p.mm[k]||0)+0.5*r.min}}
  // Krympning mot positionens snitt, testad på toppligornas säsong: kort och fouls som om spelaren hade
  // 1800 extra minuter (kort är mycket slumpmässiga), mål, xG och skott på mål 900, skott 450.
- for(const p of Object.values(P)){p.r={};for(const k of PK){const K=k==='c'||k==='fo'||k==='tk'?1800:k==='g'||k==='xg'||k==='sot'?900:450,a=LG.avg(p.pos,k);p.r[k]=((p.s[k]||0)+a*K/90)/((p.mm[k]||0)+K)*90}
+ for(const p of Object.values(P)){p.r={};for(const k of PK){const K=k==='c'||k==='fo'||k==='tk'?(hasPrev?900:1800):k==='g'||k==='xg'||k==='sot'?900:450,a=LG.avg(p.pos,k);p.r[k]=((p.s[k]||0)+a*K/90)/((p.mm[k]||0)+K)*90}
   p.rec5=rec5.filter(m=>p.st.has(m)).length;p.reg=rec8.filter(m=>p.st.has(m)).length/Math.max(1,rec8.length);
   p.recent=rec8.some(m=>p.ms.has(m));p.startMin=(p.smin+82*3)/(p.starts+3);
   p.subMin=p.apps>p.starts?(p.min-p.smin)/(p.apps-p.starts):18;p.playedLast=p.ms.has(last)}
