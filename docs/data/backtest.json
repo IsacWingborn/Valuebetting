@@ -1,18 +1,18 @@
 {
- "updated": "2026-12-19T04:02:22Z",
+ "updated": "2026-12-19T13:54:51Z",
  "matches": 3022,
  "ll_uniform": 1.0986,
- "ll_market": 0.9763,
+ "ll_market": 0.9758,
  "ll_model": 1.0032,
  "hit_market": 0.531,
  "hit_model": 0.522,
  "roi_model_5": {
   "bets": 2089,
-  "roi": -0.22
+  "roi": -0.223
  },
  "roi_model_10": {
   "bets": 1577,
-  "roi": -0.234
+  "roi": -0.238
  },
  "roi_all": -0.103,
  "calibration": [
@@ -84,8 +84,8 @@
  },
  "cards35": {
   "n": 2404,
-  "brier_model": 0.229,
-  "brier_base": 0.2322,
+  "brier_model": 0.2292,
+  "brier_base": 0.2324,
   "actual": 0.608
  }
 }
