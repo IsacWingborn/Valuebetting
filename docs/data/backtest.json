@@ -1,18 +1,18 @@
 {
- "updated": "2026-12-27T04:15:27Z",
- "matches": 3211,
+ "updated": "2026-12-27T13:59:09Z",
+ "matches": 3222,
  "ll_uniform": 1.0986,
- "ll_market": 0.9753,
- "ll_model": 1.0025,
- "hit_market": 0.53,
- "hit_model": 0.52,
+ "ll_market": 0.975,
+ "ll_model": 1.0024,
+ "hit_market": 0.531,
+ "hit_model": 0.521,
  "roi_model_5": {
-  "bets": 2227,
-  "roi": -0.227
+  "bets": 2231,
+  "roi": -0.229
  },
  "roi_model_10": {
-  "bets": 1681,
-  "roi": -0.245
+  "bets": 1684,
+  "roi": -0.246
  },
  "roi_all": -0.104,
  "calibration": [
@@ -24,37 +24,37 @@
   },
   {
    "bin": 0.1,
-   "n": 849,
-   "pred": 0.165,
-   "actual": 0.147
+   "n": 854,
+   "pred": 0.164,
+   "actual": 0.148
   },
   {
    "bin": 0.2,
-   "n": 4150,
+   "n": 4163,
    "pred": 0.256,
    "actual": 0.237
   },
   {
    "bin": 0.3,
-   "n": 1964,
+   "n": 1969,
    "pred": 0.345,
    "actual": 0.34
   },
   {
    "bin": 0.4,
-   "n": 1375,
+   "n": 1381,
    "pred": 0.446,
    "actual": 0.492
   },
   {
    "bin": 0.5,
-   "n": 752,
+   "n": 753,
    "pred": 0.542,
    "actual": 0.574
   },
   {
    "bin": 0.6,
-   "n": 311,
+   "n": 314,
    "pred": 0.642,
    "actual": 0.678
   },
@@ -72,20 +72,20 @@
   }
  ],
  "o25": {
-  "n": 2593,
-  "ll_model": 0.6761,
-  "ll_market": 0.6668
+  "n": 2604,
+  "ll_model": 0.6758,
+  "ll_market": 0.6663
  },
  "corners95": {
-  "n": 2593,
+  "n": 2604,
   "brier_model": 0.2475,
-  "brier_base": 0.2516,
-  "actual": 0.538
+  "brier_base": 0.2515,
+  "actual": 0.539
  },
  "cards35": {
-  "n": 2593,
+  "n": 2604,
   "brier_model": 0.2289,
-  "brier_base": 0.2327,
-  "actual": 0.607
+  "brier_base": 0.2326,
+  "actual": 0.608
  }
 }
